@@ -88,3 +88,23 @@
     scroll-behavior: auto !important;
   }
 }
+
+@keyframes bubble-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+/* Leaflet redraws a path's fill/opacity attributes in place when a Circle's props change
+   (e.g. the grid colour-area refreshing with new data), so a plain CSS transition on the
+   underlying SVG path is enough to animate it smoothly. */
+.leaflet-interactive {
+  transition:
+    fill 0.6s ease,
+    fill-opacity 0.6s ease;
+}

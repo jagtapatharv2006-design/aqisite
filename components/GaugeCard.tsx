@@ -4,6 +4,7 @@ import { BREAKPOINTS, CATEGORIES, categoryOf } from "@/lib/aqi";
 import type { AirApiResponse } from "@/lib/types";
 import type { Place } from "@/lib/place";
 import { formatHM } from "@/lib/format";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 function arcPath(cx: number, cy: number, r: number, a0: number, a1: number) {
   const q = (d: number) => (d * Math.PI) / 180;
@@ -28,29 +29,29 @@ export default function GaugeCard({
   onBack?: () => void;
 }) {
   const { aqi, valid, dominant } = air.current.aqi;
-  const [reduceMotion, setReduceMotion] = useState(false);
+  const reduceMotion = useReducedMotion();
   const [display, setDisplay] = useState(0);
-  const countedRef = useRef(false);
-
-  useEffect(() => {
-    // matchMedia only exists client-side; reading it post-mount avoids an SSR mismatch.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setReduceMotion(window.matchMedia("(prefers-reduced-motion: reduce)").matches);
-  }, []);
+  const displayRef = useRef(0); // written only from effects/RAF below, never during render
 
   useEffect(() => {
     if (aqi == null) return;
-    if (reduceMotion || countedRef.current) {
+    if (reduceMotion) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setDisplay(aqi);
-      countedRef.current = true;
+      displayRef.current = aqi;
       return;
     }
-    countedRef.current = true;
+    // Animates from whatever is currently shown, not just from 0 — so a live background
+    // refresh that changes the AQI re-animates too, instead of only the first load.
+    const from = displayRef.current;
     const t0 = performance.now();
     let raf = 0;
     const tick = (now: number) => {
       const p = Math.min(1, (now - t0) / 500);
-      setDisplay(Math.round(aqi * (1 - Math.pow(1 - p, 3))));
+      const eased = 1 - Math.pow(1 - p, 3);
+      const next = Math.round(from + (aqi - from) * eased);
+      displayRef.current = next;
+      setDisplay(next);
       if (p < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);

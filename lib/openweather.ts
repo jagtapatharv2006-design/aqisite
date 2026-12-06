@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { CACHE_SECONDS } from "./config";
 
 const BASE = "https://api.openweathermap.org";
-const REVALIDATE_SECONDS = 600; // OpenWeather free tier allows ~60 calls/min; cache every call for 10 minutes.
+const REVALIDATE_SECONDS = CACHE_SECONDS; // OpenWeather free tier allows ~60 calls/min; cache every call for 10 minutes.
 
 export class OpenWeatherError extends Error {
   status: number;

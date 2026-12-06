@@ -17,6 +17,7 @@ import { CATEGORIES, categoryOf } from "@/lib/aqi";
 import type { AirApiResponse, AirPoint } from "@/lib/types";
 import { formatDay, formatHM, istParts } from "@/lib/format";
 import { useNarrow } from "@/hooks/useNarrow";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
 
 const BAND_WIDTHS = [50, 50, 100, 100, 100, 100]; // Good..Severe, sums to 500 — the chart's fixed y-domain
 
@@ -158,6 +159,7 @@ export default function ForecastCard({
   onTabChange: (t: "hourly" | "daily") => void;
 }) {
   const narrow = useNarrow();
+  const reduceMotion = useReducedMotion();
   const { rows, nowIndex } = useMemo(() => prepHourly(air), [air]);
   const dailyRows = useMemo(() => prepDaily(air), [air]);
 
@@ -249,7 +251,8 @@ export default function ForecastCard({
                 stroke="rgba(20,24,31,.16)"
                 strokeWidth={6.5}
                 dot={false}
-                isAnimationActive={false}
+                isAnimationActive={!reduceMotion}
+                animationDuration={600}
               />
               <Line
                 type="monotone"
@@ -257,7 +260,8 @@ export default function ForecastCard({
                 stroke="#4F46E5"
                 strokeWidth={3.2}
                 dot={<CategoryDot />}
-                isAnimationActive={false}
+                isAnimationActive={!reduceMotion}
+                animationDuration={600}
               />
               <Line
                 type="monotone"
@@ -266,7 +270,8 @@ export default function ForecastCard({
                 strokeWidth={3.2}
                 strokeDasharray="6 5"
                 dot={<CategoryDot />}
-                isAnimationActive={false}
+                isAnimationActive={!reduceMotion}
+                animationDuration={600}
               />
             </LineChart>
           ) : (
@@ -287,7 +292,13 @@ export default function ForecastCard({
                 width={32}
               />
               <Tooltip content={<DailyTooltip />} />
-              <Bar dataKey="aqi" radius={[6, 6, 0, 0]} maxBarSize={46}>
+              <Bar
+                dataKey="aqi"
+                radius={[6, 6, 0, 0]}
+                maxBarSize={46}
+                isAnimationActive={!reduceMotion}
+                animationDuration={600}
+              >
                 {dailyRows.map((d) => (
                   <Cell
                     key={d.dt}

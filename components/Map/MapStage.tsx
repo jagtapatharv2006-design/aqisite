@@ -59,7 +59,7 @@ function Bubble({ pollutantKey, air, scale }: { pollutantKey: PollutantKey; air:
   return (
     <button
       type="button"
-      className="absolute flex flex-col items-center justify-center gap-0.5 rounded-full text-center pointer-events-auto cursor-pointer"
+      className="absolute flex flex-col items-center justify-center gap-0.5 rounded-full text-center pointer-events-auto cursor-pointer transition-all duration-500 ease-out animate-[bubble-in_0.4s_ease-out]"
       style={{
         left: `${pos[0]}%`,
         top: `${pos[1]}%`,
