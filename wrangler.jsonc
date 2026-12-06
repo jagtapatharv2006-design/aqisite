@@ -8,7 +8,21 @@
 		"directory": ".open-next/assets",
 		"binding": "ASSETS"
 	},
-	"vars": {
-		"OPENWEATHER_API_KEY": "e88d0d2722af21b5e3622602e18462"
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			"invocation_logs": true,
+			"persist": true
+		},
+		"traces": {
+			"enabled": true,
+			"head_sampling_rate": 1,
+			"persist": true
+		},
+		"issues": {
+			"enabled": true
+		}
 	}
 }
