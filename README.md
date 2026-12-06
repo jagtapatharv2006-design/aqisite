@@ -60,6 +60,17 @@ npm run check:api  # smoke-test the OpenWeather key
 2. In **Project Settings → Environment Variables**, add `OPENWEATHER_API_KEY` with your key.
 3. Deploy. Vercel builds and runs the Next.js app directly; no other configuration is needed.
 
+## Deploying to Cloudflare Workers
+
+Hawa also builds for Cloudflare Workers via the [OpenNext adapter](https://opennext.js.org/cloudflare) (`wrangler.jsonc`, `open-next.config.ts`).
+
+1. In the Cloudflare dashboard, set the project's **Build command** to `npx opennextjs-cloudflare build` and **Deploy command** to `npx opennextjs-cloudflare deploy`.
+2. Add `OPENWEATHER_API_KEY` as a **secret** (Settings → Variables and Secrets → Encrypt), never as a plain variable — plain `vars` in `wrangler.jsonc` are committed in cleartext, secrets aren't. Locally this is `npx wrangler secret put OPENWEATHER_API_KEY`.
+3. `wrangler.jsonc`'s `name` must match the Worker's actual name in the dashboard (currently set to `aqisite`) or deploy will create a second, separate Worker instead of updating the existing one.
+4. `npm run cf:build` / `npm run cf:preview` / `npm run cf:deploy` reproduce the same build locally.
+
+Two things worth knowing: Next.js's experimental Cache Components feature (`cacheComponents: true` in `next.config.ts`) isn't fully supported by the adapter yet (build succeeds, just a warning) — this doesn't affect Vercel. And the 10-minute OpenWeather fetch cache isn't persisted across requests on Workers by default; add an R2 bucket and `r2IncrementalCache` in `open-next.config.ts` (see the adapter's caching docs) if that matters more than getting it deployed quickly.
+
 ## Limitations
 
 - OpenWeather's free tier rate limit (~60 calls/min) is mitigated with 10-minute server-side caching, but a sudden burst of new, uncached places could still be throttled.
