@@ -7,8 +7,5 @@
 	"assets": {
 		"directory": ".open-next/assets",
 		"binding": "ASSETS"
-	},
-	"vars": {
-		"OPENWEATHER_API_KEY": "e88d0d2722af21b5e3622602e18462"
 	}
 }
