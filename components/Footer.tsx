@@ -1,0 +1,13 @@
+export default function Footer() {
+  return (
+    <footer className="max-w-[1240px] w-full mx-auto px-5 pt-2 pb-12">
+      <p className="font-mono text-xs leading-[1.6] text-muted max-w-[84ch]">
+        Data from OpenWeather. AQI computed with the CPCB method. Map © OpenStreetMap
+        contributors.
+      </p>
+      <p className="font-mono text-xs leading-[1.6] text-muted mt-1.5">
+        Chemistry project · First-year B.Tech IT
+      </p>
+    </footer>
+  );
+}

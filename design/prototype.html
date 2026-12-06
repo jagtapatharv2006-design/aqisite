@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hawa Air Quality</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* Design plan: an air-quality map dashboard. One large rounded frame holds a map stage (floating pollutant bubbles,
+   view-options panel, search pill, zoom) over a bottom panel (AQI gauge, forecast chart, actions). Method and compare sit below.
+   Colour: cool grey page, white surfaces, one indigo accent. Every other colour is the CPCB AQI scale. Single light theme by choice. */
+:root{--bg:#EDF0F3;--card:#fff;--ink:#14181F;--mute:#6A7280;--line:#E4E8EE;--accent:#4F46E5;--accent-d:#3F37C9;--soft:#EEF0FF;--tint:#F5F7FA;
+--sans:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;--mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;color-scheme:light}
+*{box-sizing:border-box}
+html{background:var(--bg);scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 .9375rem/1.5 var(--sans);-webkit-font-smoothing:antialiased;min-width:320px}
+h1,h2,h3,h4,p,ul,dl,figure{margin:0;padding:0}
+button{font:inherit;color:inherit}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{max-width:1240px;margin:0 auto;padding:16px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 28px}
+.brand{display:flex;align-items:center;gap:10px;font:800 1.25rem var(--sans);color:var(--ink);text-decoration:none;letter-spacing:-.02em}
+.brand svg{width:32px;height:32px}
+.top nav{display:flex;gap:4px;flex:1;flex-wrap:wrap}
+.top nav a{font:600 .875rem var(--sans);color:var(--mute);text-decoration:none;padding:8px 14px;border-radius:999px}
+.top nav a:hover{color:var(--ink);background:#E3E7EC}
+.top nav a.on{color:var(--accent-d);background:var(--soft)}
+.upd{font:500 .75rem var(--mono);color:var(--mute);background:#fff;border:1px solid var(--line);padding:6px 12px;border-radius:999px}
+main{max-width:1240px;margin:0 auto;padding:0 20px 40px}
+.btn-soft{font:600 .8125rem var(--sans);background:var(--soft);color:var(--accent-d);border:0;border-radius:999px;padding:9px 16px;cursor:pointer}
+.btn-soft:hover{background:#E1E4FF}
+.btn-main{font:600 .8125rem var(--sans);background:var(--accent);color:#fff;border:0;border-radius:999px;padding:9px 18px;cursor:pointer}
+.btn-main:hover{background:var(--accent-d)}
+.sw{display:inline-block;width:.75em;height:.75em;border-radius:50%;border:1px solid rgba(20,24,31,.4);vertical-align:-.05em;margin-right:.4em}
+.ic svg{display:block;width:18px;height:18px}
+.mono{font-family:var(--mono);font-size:.75rem;color:var(--mute)}
+</style>
+<header class="top">
+  <a class="brand" href="#map" aria-label="Hawa home"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#4F46E5"/><path d="M8 13h11a3 3 0 10-3-3M8 19h15a3 3 0 11-3 3M8 16h7" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>Hawa</a>
+  <nav aria-label="Sections"><a href="#map" class="on">Map</a><a href="#air">Pollutants</a><a href="#how">Method</a><a href="#compare">Compare</a></nav>
+  <span class="upd" id="upd"></span>
+</header>
+
+<main>
+
+<style>
+.app{background:var(--card);border:1px solid var(--line);border-radius:24px;box-shadow:0 24px 60px rgba(20,24,31,.10);overflow:hidden;position:relative}
+.stage{position:relative;height:580px;background:#E8EDE7;overflow:hidden;touch-action:none}
+.stage svg#mapSvg{position:absolute;inset:0;width:100%;height:100%;cursor:grab;display:block}
+.stage svg#mapSvg.drag{cursor:grabbing}
+.stage svg#mkSvg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;overflow:hidden}
+.mk{cursor:pointer;pointer-events:auto}
+.mk:focus-visible rect{stroke:var(--accent);stroke-width:3.5}
+.mkv{font:700 13px var(--sans);fill:#14181F}
+.mkn{font:600 12px var(--sans);fill:#2A303A;paint-order:stroke;stroke:#fff;stroke-width:3.5px;stroke-linejoin:round}
+.bubbles{position:absolute;inset:0;pointer-events:none;--k:1;z-index:1}
+.bub{position:absolute;transform:translate(-50%,-50%);width:calc(var(--d)*1px*var(--k));aspect-ratio:1;border-radius:50%;border:0;padding:0;
+  font-size:calc(var(--d)*.1px*var(--k));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.1em;
+  background:rgba(255,255,255,.86);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:0 12px 32px rgba(20,24,31,.14),inset 0 0 0 1px rgba(255,255,255,.9);
+  cursor:pointer;pointer-events:auto;transition:transform .2s}
+.bub:hover{transform:translate(-50%,-50%) scale(1.04)}
+.bub .mol{width:1.5em;height:1.5em}
+.bub .bl{font-weight:700;font-size:1.05em;display:flex;align-items:center;gap:.4em}
+.bub .bc{font:600 .8em var(--mono);background:#fff;border:1px solid var(--line);border-radius:999px;padding:.05em .55em}
+.bub .bv{font-weight:800;font-size:2.35em;line-height:1;letter-spacing:-.03em;font-variant-numeric:tabular-nums;margin-top:.05em}
+.bub .bu{font-size:.8em;color:var(--mute)}
+.vopts{position:absolute;left:16px;top:16px;width:224px;background:#fff;border-radius:16px;box-shadow:0 12px 36px rgba(20,24,31,.16);padding:6px 0 0;z-index:5}
+.vo-h{display:flex;align-items:center;gap:8px;font:600 .8125rem var(--sans);padding:10px 16px 8px;border-bottom:1px solid var(--line)}
+.vo-g{padding:8px 0}
+.vo-t{font:600 .8125rem var(--sans);padding:6px 16px;color:var(--mute)}
+.vo-item{display:flex;width:100%;align-items:center;justify-content:space-between;background:none;border:0;padding:8px 16px;font:500 .8125rem var(--sans);cursor:pointer;text-align:left}
+.vo-item:hover{background:var(--tint)}
+.vo-item[aria-pressed=false]{color:#A3AAB5}
+.vo-item.ind{padding-left:28px}
+.vo-b{display:flex;justify-content:center;gap:10px;padding:10px 16px 14px;border-top:1px solid var(--line)}
+.vo-b button{font:600 .75rem var(--sans);border-radius:999px;padding:7px 18px;cursor:pointer;border:1px solid var(--line);background:#fff}
+.vo-b .ap{background:var(--accent);border-color:var(--accent);color:#fff}
+.fab{position:absolute;left:16px;bottom:16px;width:44px;height:44px;border-radius:50%;background:#fff;border:0;box-shadow:0 8px 24px rgba(20,24,31,.18);display:grid;place-items:center;cursor:pointer;z-index:6}
+.vopts.shut{display:none}
+.searchpill{position:absolute;right:16px;top:16px;width:min(320px,calc(100% - 32px));display:flex;align-items:center;background:#fff;border-radius:999px;box-shadow:0 12px 32px rgba(20,24,31,.16);padding:6px 6px 6px 18px;z-index:5}
+.searchpill input{flex:1;min-width:0;border:0;background:none;font:500 .8125rem var(--sans);color:var(--ink);padding:8px 0;outline-offset:6px}
+.searchpill button{width:42px;height:42px;border-radius:50%;border:0;background:var(--accent);color:#fff;display:grid;place-items:center;cursor:pointer}
+.zoom{position:absolute;right:16px;top:50%;transform:translateY(-50%);display:grid;gap:10px;z-index:5}
+.zoom button{width:44px;height:44px;border-radius:50%;border:0;background:#fff;box-shadow:0 8px 24px rgba(20,24,31,.16);font:500 1.4rem var(--sans);cursor:pointer;line-height:1}
+.mapnote{position:absolute;right:16px;bottom:10px;font:500 .6875rem var(--mono);color:#56606C;background:rgba(255,255,255,.8);padding:3px 8px;border-radius:999px;z-index:4}
+.showdet{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:6;box-shadow:0 8px 24px rgba(20,24,31,.18);background:#fff}
+@media (max-width:760px){
+  .stage{height:560px}
+  .bubbles{--k:.7}
+  .vopts{top:70px;left:12px}
+  .searchpill{right:12px;left:12px;width:auto;top:12px}
+  .zoom{top:auto;bottom:70px;transform:none}
+  .fab{left:12px;bottom:12px}
+  .mapnote{display:none}
+}
+</style>
+<section class="app" id="map" aria-label="Air quality map">
+  <div class="stage" id="stage">
+    <svg id="mapSvg" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Schematic city map with monitoring stations. Drag to pan.">
+      <defs>
+        <filter id="blur" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="28"/></filter>
+        <filter id="sh" x="-30%" y="-40%" width="160%" height="190%"><feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#14181F" flood-opacity=".25"/></filter>
+      </defs>
+      <g id="mapBase"><g id="mapStatic"></g><g id="mapAqi" filter="url(#blur)"></g></g>
+    </svg>
+    <div class="bubbles" id="bubbles"></div>
+    <svg id="mkSvg" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid slice" aria-label="Monitoring stations"><g id="mapMk"></g></svg>
+    <div class="vopts" id="vopts" role="group" aria-label="View options">
+      <div class="vo-h"><span class="ic" data-ic="eye"></span>View options</div>
+      <div class="vo-g"><p class="vo-t">Pollutant</p><div id="voList"></div></div>
+      <div class="vo-g" style="padding-top:0"><button class="vo-item" type="button" id="voArea" aria-pressed="true">AQI colour area<span class="ic"></span></button><button class="vo-item" type="button" id="voSt" aria-pressed="true">Stations<span class="ic"></span></button></div>
+      <div class="vo-b"><button type="button" id="voCancel">Cancel</button><button type="button" class="ap" id="voApply">Apply</button></div>
+    </div>
+    <button class="fab" type="button" id="eyeFab" aria-label="Show or hide view options" aria-expanded="true"><span class="ic" data-ic="eye"></span></button>
+    <form class="searchpill" id="srch" role="search">
+      <label for="q" style="position:absolute;left:-9999px">Search a city or station</label>
+      <input id="q" list="cityList" placeholder="Search a city or station" autocomplete="off">
+      <datalist id="cityList"></datalist>
+      <button type="submit" aria-label="Search"><span class="ic" data-ic="search"></span></button>
+    </form>
+    <div class="zoom"><button type="button" id="zIn" aria-label="Zoom in">+</button><button type="button" id="zOut" aria-label="Zoom out">−</button></div>
+    <p class="mapnote">Schematic map · mock data</p>
+    <button class="btn-soft showdet" type="button" id="showDet" hidden>Show details</button>
+  </div>
+
+<style>
+.bottom{display:grid;grid-template-columns:300px minmax(0,1fr);border-top:1px solid var(--line)}
+.gcard{padding:22px 24px 20px;border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;text-align:center;background:var(--tint)}
+.gcard h2{font:700 1.2rem var(--sans);letter-spacing:-.01em}
+.gcard .gs{font:500 .8125rem var(--mute);color:var(--mute);margin-top:2px}
+.gcard .back{font:600 .75rem var(--sans);color:var(--accent);background:none;border:0;cursor:pointer;margin-top:4px;padding:2px 0}
+.gauge{width:220px;margin:14px 0 4px;overflow:visible}
+.gauge .knob{transform-origin:100px 100px;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+.gauge .gn{font:800 46px var(--sans);fill:var(--ink);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.gauge .gl{font:600 11px var(--sans);fill:var(--mute);letter-spacing:.08em}
+.pillcat{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:5px 14px;font:700 .8125rem var(--sans);margin-top:6px}
+.gnote{font:400 .75rem/1.5 var(--mono);color:var(--mute);margin-top:10px}
+.fcard{padding:20px 24px 12px;min-width:0}
+.fh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.fh h3{font:700 1.05rem var(--sans)}
+.seg{display:inline-flex;background:var(--tint);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;font:600 .75rem var(--sans);color:var(--mute);padding:6px 16px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(20,24,31,.12)}
+.cbox{position:relative;height:236px;margin-top:10px}
+.fsum{font:400 .75rem/1.5 var(--mono);color:var(--mute);margin-top:6px;min-height:1.5em}
+.actions{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;padding:12px 18px;border-top:1px solid var(--line);background:#fff}
+.act{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pw{position:relative}
+.pill{display:inline-flex;align-items:center;gap:8px;background:var(--soft);color:var(--accent-d);border:1px solid #D9DDFB;border-radius:999px;padding:9px 16px;font:600 .8125rem var(--sans);cursor:pointer}
+.pill:hover{background:#E1E4FF}
+.pill .cnt{background:var(--accent);color:#fff;border-radius:999px;font:600 .6875rem var(--mono);padding:1px 7px}
+.icon-btn{width:40px;height:40px;border-radius:50%;border:1px solid #D9DDFB;background:var(--soft);color:var(--accent-d);display:grid;place-items:center;cursor:pointer}
+.icon-btn.plain{background:#fff;border-color:var(--line);color:var(--ink)}
+.icon-btn:hover{background:#E1E4FF}
+.pop{position:absolute;bottom:calc(100% + 10px);left:0;width:min(320px,calc(100vw - 48px));background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 48px rgba(20,24,31,.18);padding:16px;z-index:20;text-align:left}
+.pop.r{left:auto;right:0}
+.pop-t{font:700 .9375rem var(--sans);margin-bottom:10px}
+.pop-s{font:400 .8125rem/1.5 var(--sans);color:var(--mute);margin-top:8px}
+.pop label{font:500 .75rem var(--mono);color:var(--mute);display:block;margin:10px 0 4px}
+.pop input,.pop select{width:100%;font:500 .875rem var(--sans);border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;color:var(--ink)}
+.pop .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.pop .lk{background:none;border:0;color:var(--accent);font:500 .8125rem var(--sans);text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:2px 0}
+.wl{list-style:none;margin-top:12px;border-top:1px solid var(--line)}
+.wl button{display:flex;width:100%;justify-content:space-between;align-items:center;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 2px;font:600 .875rem var(--sans);cursor:pointer}
+.wl button:hover{background:var(--tint)}
+.chipaqi{font:600 .8125rem var(--mono)}
+.tips{margin:8px 0 0 18px;font-size:.8125rem;line-height:1.55}
+.imp{font:500 .875rem/1.45 var(--sans)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;font:500 .875rem/1.4 var(--sans);padding:12px 18px;border-radius:14px;max-width:min(520px,calc(100vw - 32px));z-index:100;box-shadow:0 12px 36px rgba(20,24,31,.3)}
+@media (max-width:900px){.bottom{grid-template-columns:minmax(0,1fr)}.gcard{border-right:0;border-bottom:1px solid var(--line)}}
+@media (max-width:560px){.fcard{padding:16px 14px 8px}.actions{padding:10px 12px}.pop.r{right:-40px}}
+</style>
+  <div class="bottom" id="bottom">
+    <div class="gcard">
+      <h2 id="gTitle"></h2>
+      <p class="gs" id="gSub"></p>
+      <button class="back" type="button" id="gBack" hidden>← Back to whole city</button>
+      <svg class="gauge" id="gauge" viewBox="0 0 200 120" role="img" aria-label="AQI gauge"></svg>
+      <p class="pillcat" id="gCat"></p>
+      <p class="gnote" id="gNote"></p>
+    </div>
+    <div class="fcard">
+      <div class="fh"><h3>Air quality forecast</h3>
+        <div class="seg" id="fTabs" role="group" aria-label="Forecast range"><button type="button" data-t="hourly" aria-pressed="true">Hourly</button><button type="button" data-t="daily" aria-pressed="false">Daily</button></div>
+      </div>
+      <div class="cbox"><canvas id="fcCv" role="img" aria-label="Air quality chart"></canvas></div>
+      <p class="fsum" id="fSum"></p>
+    </div>
+    <div class="actions">
+      <div class="act">
+        <div class="pw"><button class="pill" type="button" id="wBtn" aria-expanded="false" aria-controls="wPop"></button><div class="pop" id="wPop" hidden></div></div>
+        <div class="pw"><button class="icon-btn" type="button" id="bellBtn" aria-label="Set an alert" aria-expanded="false" aria-controls="bellPop"><span class="ic" data-ic="bell"></span></button>
+          <div class="pop" id="bellPop" hidden>
+            <p class="pop-t">Air quality alert</p>
+            <label for="alCity">City</label><select id="alCity"></select>
+            <label for="alLimit">Alert when AQI reaches</label><input id="alLimit" type="number" inputmode="numeric" min="1" max="500" step="10" value="150">
+            <div class="row"><button class="btn-main" type="button" id="alSave">Save alert</button></div>
+            <p class="pop-s" id="alStatus" role="status" aria-live="polite"></p>
+            <div class="row"><button class="lk" type="button" id="alPerm">Allow browser notifications</button><button class="lk" type="button" id="alTest">Send a test alert</button></div>
+            <p class="pop-s">Checked every minute while this tab stays open. Saved in this browser only.</p>
+          </div></div>
+        <div class="pw"><button class="icon-btn" type="button" id="shBtn" aria-label="Copy link to this view"><span class="ic" data-ic="share"></span></button></div>
+      </div>
+      <div class="act">
+        <div class="pw"><button class="pill" type="button" id="hBtn" aria-expanded="false" aria-controls="hPop"><span class="ic" data-ic="heart"></span>Health tips</button><div class="pop r" id="hPop" hidden></div></div>
+        <button class="icon-btn plain" type="button" id="closeBtn" aria-label="Hide details panel"><span class="ic" data-ic="x"></span></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.sec2{margin-top:44px}
+.sh2{margin-bottom:16px;max-width:64ch}
+.sh2 h2{font:800 1.6rem/1.15 var(--sans);letter-spacing:-.02em}
+.sh2 p{color:var(--mute);margin-top:6px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:20px;padding:8px 24px 24px;box-shadow:0 8px 30px rgba(20,24,31,.05)}
+.arow{display:grid;grid-template-columns:11rem 9rem minmax(0,1fr) 11rem;gap:4px 20px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:14px 4px;cursor:pointer;border-radius:0}
+.arow:last-child{border-bottom:0}
+.arow:hover{background:var(--tint)}
+.aname{font:700 1rem var(--sans)}
+.aname small{display:block;font:400 .75rem var(--mono);color:var(--mute)}
+.aval{font:600 1rem var(--mono);font-variant-numeric:tabular-nums}
+.aval small{font:400 .75rem var(--mono);color:var(--mute)}
+.abar{display:block;height:8px;background:#E9EDF2;border-radius:999px;position:relative;overflow:hidden}
+.abar i{position:absolute;left:0;top:0;bottom:0;display:block;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(20,24,31,.18)}
+.aidx{font:600 .875rem var(--sans);white-space:nowrap}
+.aidx b{font:700 1rem var(--mono);margin-right:.5rem}
+.arow.no{cursor:default;grid-template-columns:11rem 9rem minmax(0,1fr);color:var(--mute)}
+.arow.no:hover{background:none}
+.arow.no .why{font:400 .8125rem var(--mono)}
+@media (max-width:700px){.panel{padding:6px 14px 18px}.arow{grid-template-columns:minmax(0,1fr) auto;padding:12px 2px}.abar{grid-column:1/-1;order:3}.aidx{text-align:right}.arow.no{grid-template-columns:minmax(0,1fr) auto}.arow.no .why{grid-column:1/-1}}
+</style>
+<section class="sec2" id="air" aria-labelledby="h-air">
+  <div class="sh2"><h2 id="h-air">All pollutants</h2><p>Latest hour for the place on the map. The bar is the sub-index from 0 to 500. Click a row to see how it was worked out.</p></div>
+  <div class="panel" id="airRows"></div>
+</section>
+
+<style>
+.how-top{padding-top:20px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:20px}
+.tab{font:600 .8125rem var(--sans);background:var(--tint);border:1px solid var(--line);color:var(--mute);padding:7px 14px;border-radius:999px;cursor:pointer}
+.tab:hover{color:var(--ink)}
+.tab[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.how-grid>div{min-width:0}
+.how-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:28px 40px}
+.step{margin-bottom:22px}
+.step h4{font:600 .6875rem var(--mono);color:var(--mute);margin-bottom:8px;text-transform:uppercase;letter-spacing:.08em}
+.step p{max-width:56ch}
+.bp{width:100%;border-collapse:collapse;font-size:.875rem}
+.bp th{font:500 .6875rem var(--mono);color:var(--mute);text-align:left;padding:6px 10px;border-bottom:1px solid var(--ink);white-space:nowrap}
+.bp td{padding:9px 10px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.bp td.n{font-family:var(--mono);white-space:nowrap}
+.bp tr.hit td{background:var(--soft);font-weight:700}
+.bp tr.hit td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
+.bp .you{font:500 .6875rem var(--mono);color:var(--accent-d);margin-left:.4rem;white-space:nowrap}
+.formula{font:400 .875rem/1.8 var(--mono);background:var(--tint);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow-x:auto}
+.formula .res{display:block;margin-top:.3rem;font-size:.9375rem}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 14px}
+.chip{font:500 .8125rem var(--mono);border:1px solid var(--line);padding:4px 10px;background:var(--tint);border-radius:999px}
+.chip.max{border:2px solid var(--ink);background:#fff;font-weight:600}
+.final{font:800 1.35rem/1.3 var(--sans);letter-spacing:-.01em}
+.assume{font:400 .75rem/1.55 var(--mono);color:var(--mute);margin-top:12px;max-width:62ch}
+@media (max-width:900px){.how-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:560px){.bp th,.bp td{padding:8px 5px;font-size:.8125rem}.bp .you{display:block;margin:2px 0 0}}
+</style>
+<section class="sec2" id="how" aria-labelledby="h-how">
+  <div class="sh2"><h2 id="h-how">How this number was calculated</h2><p>The CPCB method gives each pollutant a sub-index by interpolating inside its band. The overall AQI is the largest sub-index.</p></div>
+  <div class="panel how-top">
+    <div class="tabs" id="howTabs" role="group" aria-label="Choose a pollutant"></div>
+    <div class="how-grid" id="howBody"></div>
+  </div>
+</section>
+
+<style>
+.cmp-pick{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding-top:20px;margin-bottom:22px}
+.cmp-pick label{font:500 .75rem var(--mono);color:var(--mute)}
+.cmp-pick select{font:600 .875rem var(--sans);border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:#fff}
+.cmp-top{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px 40px}
+.cmp-top h3{font:700 1.2rem var(--sans)}
+.cmp-top .big{font:800 clamp(3.6rem,9vw,5.6rem)/.95 var(--sans);letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin:6px 0 10px}
+.cmp-top .cb{height:10px;border-radius:999px;border:1px solid rgba(20,24,31,.3)}
+.cmp-top .cw{font:700 .9375rem var(--sans);margin-top:8px}
+.cmp-sent{font:700 1.15rem/1.4 var(--sans);margin:22px 0;max-width:46ch}
+.cmp-r{display:grid;grid-template-columns:5rem minmax(0,1fr) minmax(0,1fr);gap:4px 28px;padding:12px 0;border-top:1px solid var(--line);align-items:center}
+.cmp-r .k{font:700 .9375rem var(--sans)}
+.cmp-r .v{font:400 .8125rem var(--mono);font-variant-numeric:tabular-nums}
+.cmp-r .v b{font-weight:600;font-size:.9375rem}
+.cmp-r .abar{margin-top:6px}
+@media (max-width:560px){.cmp-r{grid-template-columns:3.4rem minmax(0,1fr) minmax(0,1fr);gap:4px 12px}}
+</style>
+<section class="sec2" id="compare" aria-labelledby="h-cmp">
+  <div class="sh2"><h2 id="h-cmp">Compare two cities</h2><p>Bars are sub-indices on the 0 to 500 scale. Concentrations are the latest hour.</p></div>
+  <div class="panel">
+    <div class="cmp-pick"><label for="cmpA">City A</label><select id="cmpA"></select><label for="cmpB">City B</label><select id="cmpB"></select></div>
+    <div id="cmpBody"></div>
+  </div>
+</section>
+
+</main>
+
+<style>
+footer{max-width:1240px;margin:0 auto;padding:8px 20px 48px}
+footer p{font:400 .75rem/1.6 var(--mono);color:var(--mute);max-width:84ch}
+</style>
+<footer>
+  <p>Prototype with mock data shaped like the OpenWeather Air Pollution API. The Indian AQI is calculated here with CPCB breakpoints; OpenWeather's own 1 to 5 index is never shown. The map is a schematic drawing: the live site uses OpenStreetMap tiles.</p>
+  <p style="margin-top:6px">Chemistry project · First-year B.Tech IT</p>
+</footer>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+
+<!-- ===== LOGIC: pure functions and mock data. No DOM access. Swap the three data functions for real API calls later. ===== -->
+<script id="logic">
+const IST_OFFSET = 19800;
+const NOW_H = Math.floor(Date.now() / 1000 / 3600) * 3600;
+const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const pad = n => String(n).padStart(2, '0');
+function istParts(t){ const d = new Date((t + IST_OFFSET) * 1000); return { y:d.getUTCFullYear(), mo:d.getUTCMonth(), d:d.getUTCDate(), h:d.getUTCHours(), dow:d.getUTCDay() }; }
+const fmtHM = t => pad(istParts(t).h) + ':00';
+const fmtDay = t => { const p = istParts(t); return DOW[p.dow] + ' ' + p.d; };
+const fmtDayLong = t => { const p = istParts(t); return DOW[p.dow] + ' ' + p.d + ' ' + MON[p.mo]; };
+const dayKey = t => { const p = istParts(t); return p.y * 10000 + p.mo * 100 + p.d; };
+
+/* ---- CPCB Indian AQI ---- */
+const CATS = [
+  { name:'Good',         color:'#00B050', lo:0,   hi:50  },
+  { name:'Satisfactory', color:'#92D050', lo:51,  hi:100 },
+  { name:'Moderate',     color:'#FFFF00', lo:101, hi:200 },
+  { name:'Poor',         color:'#FF9900', lo:201, hi:300 },
+  { name:'Very Poor',    color:'#FF0000', lo:301, hi:400 },
+  { name:'Severe',       color:'#C00000', lo:401, hi:500 }
+];
+/* bands: [low, high] per category. The last band is open-ended in the CPCB table (e.g. "430+");
+   its high edge is an ASSUMPTION used only for interpolation: PM10 510, PM2.5 380, NO2 520, SO2 2400, NH3 2400, O3 1000, CO 51. */
+const BREAKPOINTS = {
+  pm2_5:{ label:'PM₂.₅', full:'fine particles', unit:'µg/m³', kind:'mean24', window:'24-hour mean',
+          bands:[[0,30],[31,60],[61,90],[91,120],[121,250],[250,380]] },
+  pm10: { label:'PM₁₀',  full:'coarse particles', unit:'µg/m³', kind:'mean24', window:'24-hour mean',
+          bands:[[0,50],[51,100],[101,250],[251,350],[351,430],[430,510]] },
+  no2:  { label:'NO₂',   full:'nitrogen dioxide', unit:'µg/m³', kind:'mean24', window:'24-hour mean',
+          bands:[[0,40],[41,80],[81,180],[181,280],[281,400],[400,520]] },
+  so2:  { label:'SO₂',   full:'sulphur dioxide', unit:'µg/m³', kind:'mean24', window:'24-hour mean',
+          bands:[[0,40],[41,80],[81,380],[381,800],[801,1600],[1600,2400]] },
+  co:   { label:'CO',    full:'carbon monoxide', unit:'mg/m³', kind:'max8', window:'highest 8-hour mean in the last 24 hours',
+          bands:[[0,1],[1.1,2],[2.1,10],[10.1,17],[17.1,34],[34,51]] },
+  o3:   { label:'O₃',    full:'ozone', unit:'µg/m³', kind:'max8', window:'highest 8-hour mean in the last 24 hours',
+          bands:[[0,50],[51,100],[101,168],[169,208],[209,748],[748,1000]] },
+  nh3:  { label:'NH₃',   full:'ammonia', unit:'µg/m³', kind:'mean24', window:'24-hour mean',
+          bands:[[0,200],[201,400],[401,800],[801,1200],[1201,1800],[1800,2400]] }
+};
+const KEYS = ['pm2_5','pm10','no2','so2','co','o3','nh3'];
+const mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+
+function bandIndex(key, c){ const b = BREAKPOINTS[key].bands; for (let k = 0; k < 6; k++) if (c <= b[k][1]) return k; return 5; }
+/* A value in a gap between two listed bands (e.g. PM2.5 = 30.4) goes into the higher band. */
+function inGap(key, c){ const b = BREAKPOINTS[key].bands, k = bandIndex(key, c); return k > 0 && c > b[k-1][1] && c < b[k][0]; }
+function subIndex(key, c){
+  const b = BREAKPOINTS[key].bands, k = bandIndex(key, c), bl = b[k][0], bh = b[k][1], il = CATS[k].lo, ih = CATS[k].hi;
+  const raw = Math.max(il, (ih - il) / (bh - bl) * (c - bl) + il);
+  const capped = raw >= 500 || c > b[5][1];
+  return { k, value: Math.min(500, Math.round(raw)), raw: Math.min(500, raw), bl, bh, il, ih, c, capped, gap: inGap(key, c) };
+}
+/* win = hourly rows (oldest first, up to 24) with {dt, components}. Returns null if fewer than 16 hours. */
+function aggregate(key, win){
+  const vals = win.map(r => r.components[key]).filter(v => v != null);
+  if (vals.length < 16) return null;
+  if (BREAKPOINTS[key].kind === 'mean24') { const m = mean(vals); return { v: m, raw: m }; }
+  let best = -1, at = 0;
+  for (let i = 0; i + 8 <= vals.length; i++) { const m = mean(vals.slice(i, i + 8)); if (m > best) { best = m; at = i; } }
+  return { v: key === 'co' ? best / 1000 : best, raw: best, from: win[at].dt, to: win[at + 7].dt };
+}
+function computeAQI(win){
+  const subs = {}; let count = 0, aqi = -1, prom = null;
+  for (const key of KEYS) {
+    const agg = aggregate(key, win);
+    if (!agg) continue;
+    const sub = subIndex(key, agg.v);
+    subs[key] = { agg, sub }; count++;
+    if (sub.value > aqi) { aqi = sub.value; prom = key; }
+  }
+  const valid = count >= 3 && !!(subs.pm2_5 || subs.pm10);
+  return { valid, aqi: valid ? aqi : null, prom: valid ? prom : null, subs, count };
+}
+const catOf = aqi => CATS.findIndex(c => aqi <= c.hi);
+function analyse(rows){ return rows.map((r, i) => ({ dt: r.dt, ...computeAQI(rows.slice(Math.max(0, i - 23), i + 1)) })); }
+
+/* ---- Mock data in OpenWeather's response shape. Components are µg/m³. ---- */
+const CITIES = {
+  pune:   { id:'pune',   name:'Pune',   state:'Maharashtra', lat:18.52, lon:73.85, seed:11, base:{ co:640,  no:0.9, no2:34, o3:45, so2:9,  pm2_5:72,  pm10:120, nh3:6  } },
+  delhi:  { id:'delhi',  name:'Delhi',  state:'NCT of Delhi', lat:28.61, lon:77.21, seed:23, base:{ co:1450, no:6.0, no2:68, o3:35, so2:22, pm2_5:148, pm10:265, nh3:28 } },
+  mumbai: { id:'mumbai', name:'Mumbai', state:'Maharashtra', lat:19.08, lon:72.88, seed:37, base:{ co:540,  no:0.5, no2:29, o3:40, so2:14, pm2_5:41,  pm10:84,  nh3:7  } }
+};
+function mulberry32(a){ return function(){ a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const gauss = (h, mu, s2) => Math.exp(-((h - mu) ** 2) / s2);
+const wrapG = (h, mu, s2) => Math.max(gauss(h, mu, s2), gauss(h + 24, mu, s2), gauss(h - 24, mu, s2));
+const SERIES = {};
+function buildSeries(c){
+  const rnd = mulberry32(c.seed * 1000 + 7), rows = [], b = c.base;
+  for (let i = -192; i <= 96; i++) {          // 8 days back, 4 days ahead
+    const t = NOW_H + i * 3600, hh = istParts(t).h, day = i / 24;
+    const syn = 1 + 0.26 * Math.sin(day * 1.1 + c.seed) + 0.12 * Math.sin(day * 3.1 + c.seed * 2);
+    const dn = (1 + 0.25 * wrapG(hh, 9, 8) + 0.32 * wrapG(hh, 21, 10) - 0.2 * wrapG(hh, 15, 12)) / 1.076;
+    const oz = (0.5 + wrapG(hh, 14, 14)) / 0.777;
+    const n = () => 1 + (rnd() - 0.5) * 0.1;
+    const comp = {
+      co: b.co * (0.85 + 0.15 * dn) * syn * n(),
+      no: b.no * dn * dn * syn * n(),
+      no2: b.no2 * dn * syn * n(),
+      o3: b.o3 * oz / Math.sqrt(syn) * n(),
+      so2: b.so2 * (0.9 + 0.1 * dn) * syn * n(),
+      pm2_5: b.pm2_5 * dn * syn * n(),
+      pm10: b.pm10 * dn * syn * n(),
+      nh3: b.nh3 * (0.9 + 0.1 * dn) * syn * n()
+    };
+    for (const k in comp) comp[k] = Math.round(comp[k] * 1000) / 1000;
+    const owm = comp.pm2_5 < 10 ? 1 : comp.pm2_5 < 25 ? 2 : comp.pm2_5 < 50 ? 3 : comp.pm2_5 < 75 ? 4 : 5;
+    rows.push({ dt: t, main: { aqi: owm }, components: comp });   // main.aqi is OpenWeather's own 1–5 scale. Never show it.
+  }
+  return rows;
+}
+function cityByCoord(lat, lon){
+  let best = null, bd = Infinity;
+  for (const id in CITIES) { const c = CITIES[id], d = (c.lat - lat) ** 2 + (c.lon - lon) ** 2; if (d < bd) { bd = d; best = c; } }
+  return best;
+}
+function seriesFor(c){ return SERIES[c.id] || (SERIES[c.id] = buildSeries(c)); }
+/* The only three functions that touch data. */
+async function getCurrent(lat, lon){ const c = cityByCoord(lat, lon); return { coord:{ lon:c.lon, lat:c.lat }, list:[ seriesFor(c).find(r => r.dt === NOW_H) ] }; }
+async function getHistory(lat, lon, start, end){ const c = cityByCoord(lat, lon); return { coord:{ lon:c.lon, lat:c.lat }, list: seriesFor(c).filter(r => r.dt >= start && r.dt <= end) }; }
+async function getForecast(lat, lon){ const c = cityByCoord(lat, lon); return { coord:{ lon:c.lon, lat:c.lat }, list: seriesFor(c).filter(r => r.dt > NOW_H) }; }
+</script>
+
+<!-- ===== UI ===== -->
+<script id="ui">
+const $ = s => document.querySelector(s);
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const INK = '#14181F', MUTE = '#6A7280', LINE = '#E4E8EE', ACC = '#4F46E5';
+const ICON = {
+  eye:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeoff:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7c2 0 3.8.7 5.3 1.7M22 12s-3.6 7-10 7c-2 0-3.8-.7-5.3-1.7"/><path d="M3 3l18 18"/></svg>',
+  bell:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 20a2 2 0 01-3.4 0"/></svg>',
+  share:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
+  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>',
+  heart:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.4-7-10a4 4 0 017-2.6A4 4 0 0119 10c0 5.6-7 10-7 10z"/></svg>',
+  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>'
+};
+document.querySelectorAll('[data-ic]').forEach(el => el.innerHTML = ICON[el.dataset.ic]);
+
+const S = { city:'pune', station:null, sel:null, tab:'hourly', z:1, tx:0, ty:0,
+  view:{ pol:{ pm2_5:true, pm10:true, o3:true, no2:true, so2:false, co:false, nh3:false }, area:true, stations:true } };
+let D = null, F = null, draft = null;
+const cache = {}, cacheF = {}, stCache = {};
+const sw = k => `<i class="sw" style="background:${CATS[k].color}"></i>`;
+const fmtV = (key, v) => key === 'co' ? v.toFixed(2) : (v >= 100 ? v.toFixed(0) : v.toFixed(1));
+const label = key => BREAKPOINTS[key].label;
+const colorOf = v => CATS[catOf(v)].color;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const scaleRow = (r, f) => { const o = {}; for (const k in r.components) o[k] = r.components[k] * f; return { dt:r.dt, main:r.main, components:o }; };
+
+async function loadData(id){
+  if (cache[id]) return cache[id];
+  const c = CITIES[id];
+  const [h, f] = await Promise.all([getHistory(c.lat, c.lon, NOW_H - 192 * 3600, NOW_H), getForecast(c.lat, c.lon)]);
+  const rows = h.list.concat(f.list), an = analyse(rows), nowIdx = h.list.length - 1;
+  return cache[id] = { c, rows, an, nowIdx, cur: an[nowIdx], curRow: rows[nowIdx] };
+}
+
+/* ---- stations (mock). Coordinates are on a 600x380 grid, mapped onto the 1000x560 map. ---- */
+const STATIONS = {
+  pune:   [['Shivajinagar',300,160,1.00],['Hadapsar',460,235,1.12],['Pashan',185,135,.86],['Katraj',310,305,1.05],['Bhosari',330,58,1.22],['Kothrud',205,225,.94],['Viman Nagar',440,110,1.08]],
+  delhi:  [['Anand Vihar',530,110,1.28],['RK Puram',260,300,.95],['ITO',350,190,1.10],['Dwarka',90,280,.92],['Rohini',245,60,1.15],['Punjabi Bagh',150,150,1.05],['Okhla',430,330,1.18]],
+  mumbai: [['Colaba',230,335,.85],['Worli',195,235,.95],['Bandra Kurla',245,170,1.05],['Andheri',255,118,1.00],['Borivali',290,48,.90],['Chembur',360,205,1.18],['Malad',170,82,.97]]
+};
+const mxy = (x, y) => [x * 1.55 + 35, y * 1.38 + 15];
+function stationList(){
+  const id = D.c.id; if (stCache[id]) return stCache[id];
+  const win = D.rows.slice(D.nowIdx - 23, D.nowIdx + 1);
+  return stCache[id] = STATIONS[id].map(([name, x, y, f], i) => { const [X, Y] = mxy(x, y); return { i, name, X, Y, f, res: computeAQI(win.map(r => scaleRow(r, f))) }; });
+}
+function setFocusData(){
+  if (S.station == null) { F = { ...D, title: D.c.name, subtitle: D.c.state + ', India', isSt: false }; return; }
+  const st = STATIONS[D.c.id][S.station], key = D.c.id + ':' + S.station;
+  if (!cacheF[key]) { const rows = D.rows.map(r => scaleRow(r, st[3])), an = analyse(rows); cacheF[key] = { rows, an, cur: an[D.nowIdx], curRow: rows[D.nowIdx] }; }
+  F = { ...D, ...cacheF[key], title: st[0], subtitle: D.c.name + ' · mock station', isSt: true };
+}
+
+/* ---- schematic map: drawn from a per-city seed. The live site swaps this for OpenStreetMap tiles (react-leaflet). ---- */
+function mapStatic(c){
+  const r = mulberry32(c.seed * 77 + 3), R = (a, b) => a + (b - a) * r();
+  let s = `<rect x="-500" y="-400" width="2000" height="1360" fill="#E8EDE7"/>`;
+  for (let i = 0; i < 9; i++) s += `<ellipse cx="${R(-100,1100)}" cy="${R(-60,640)}" rx="${R(40,110)}" ry="${R(25,70)}" fill="#D4E5CD" transform="rotate(${R(-30,30)} 500 280)"/>`;
+  const water = '#BCD8E8', waterLine = '#CFE4F0';
+  if (c.id === 'pune') s += `<path d="M-500 340 C 0 250, 260 430, 560 330 S 900 250, 1500 370" fill="none" stroke="${water}" stroke-width="44" stroke-linecap="round"/><path d="M-500 340 C 0 250, 260 430, 560 330 S 900 250, 1500 370" fill="none" stroke="${waterLine}" stroke-width="10" stroke-linecap="round"/>`;
+  else if (c.id === 'delhi') s += `<path d="M830 -400 C 720 40, 900 300, 800 960" fill="none" stroke="${water}" stroke-width="42" stroke-linecap="round"/><path d="M830 -400 C 720 40, 900 300, 800 960" fill="none" stroke="${waterLine}" stroke-width="10" stroke-linecap="round"/>`;
+  else s += `<path d="M-500 -400 L 140 -400 C 70 40, 190 190, 120 320 S 200 520, 150 960 L -500 960 Z" fill="${water}"/><path d="M140 -400 C 70 40, 190 190, 120 320 S 200 520, 150 960" fill="none" stroke="${waterLine}" stroke-width="8"/>`;
+  let minor = '';
+  for (let x = -200; x < 1300; x += 62) minor += `M${x + R(-6,6)} -300 L ${x + R(-30,30)} 900 `;
+  for (let y = -200; y < 800; y += 56) minor += `M-300 ${y + R(-6,6)} L 1300 ${y + R(-24,24)} `;
+  s += `<path d="${minor}" fill="none" stroke="#F6F8F4" stroke-width="2.2"/>`;
+  let art = '';
+  for (let i = 0; i < 5; i++) { const y0 = R(20, 540); art += `M-500 ${y0} C 100 ${y0 + R(-130,130)} 600 ${y0 + R(-130,130)} 1500 ${y0 + R(-110,110)} `; }
+  for (let i = 0; i < 5; i++) { const x0 = R(60, 940); art += `M${x0} -400 C ${x0 + R(-130,130)} 100 ${x0 + R(-130,130)} 420 ${x0 + R(-110,110)} 960 `; }
+  art += 'M170 280 C 170 130, 330 60, 500 60 S 830 130, 830 290 S 670 520, 500 520 S 170 430, 170 280 Z';
+  s += `<path d="${art}" fill="none" stroke="#D3D9DF" stroke-width="9" stroke-linecap="round"/><path d="${art}" fill="none" stroke="#fff" stroke-width="5.5" stroke-linecap="round"/>`;
+  s += `<text x="500" y="300" text-anchor="middle" font-family="Plus Jakarta Sans, sans-serif" font-weight="700" font-size="92" letter-spacing="10" fill="#7C8794" opacity=".35">${c.name.toUpperCase()}</text>`;
+  return s;
+}
+function renderMapStatic(){ $('#mapStatic').innerHTML = mapStatic(D.c); }
+function renderMapAqi(){
+  if (!S.view.area) { $('#mapAqi').innerHTML = ''; return; }
+  let s = `<ellipse cx="500" cy="285" rx="340" ry="215" fill="${colorOf(D.cur.aqi)}" opacity=".2"/>`;
+  stationList().forEach(t => { s += `<circle cx="${t.X}" cy="${t.Y}" r="105" fill="${colorOf(t.res.aqi)}" opacity=".36"/>`; });
+  $('#mapAqi').innerHTML = s;
+}
+function renderMarkers(){
+  if (!S.view.stations) { $('#mapMk').innerHTML = ''; return; }
+  $('#mapMk').innerHTML = stationList().map(t => {
+    const x = S.tx + S.z * t.X, y = S.ty + S.z * t.Y, k = catOf(t.res.aqi), sel = S.station === t.i;
+    return `<g class="mk" tabindex="0" role="button" data-i="${t.i}" aria-label="${t.name}, AQI ${t.res.aqi}, ${CATS[k].name}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+      <rect x="-21" y="-12" width="42" height="24" rx="12" fill="${CATS[k].color}" stroke="${sel ? INK : '#fff'}" stroke-width="${sel ? 3 : 2.5}" filter="url(#sh)"/>
+      <text class="mkv" y="4.6" text-anchor="middle">${t.res.aqi}</text><text class="mkn" y="30" text-anchor="middle">${t.name}</text></g>`;
+  }).join('');
+}
+function applyTransform(){ $('#mapBase').setAttribute('transform', `translate(${S.tx.toFixed(1)} ${S.ty.toFixed(1)}) scale(${S.z.toFixed(3)})`); renderMarkers(); }
+function zoom(f){ const nz = clamp(S.z * f, .55, 2.4), r = nz / S.z; S.tx = 500 - (500 - S.tx) * r; S.ty = 280 - (280 - S.ty) * r; S.z = nz; applyTransform(); }
+
+/* ---- bubbles ---- */
+const BUBPOS = { pm2_5:[63,50], pm10:[41,71], o3:[32,27], no2:[49,21], so2:[76,24], co:[24,66], nh3:[80,73] };
+const BUBPOS_M = { pm2_5:[66,50], pm10:[32,74], o3:[30,24], no2:[70,24], so2:[72,76], co:[28,50], nh3:[70,64] };
+function renderBubbles(){
+  const { cur, curRow } = F, pos = innerWidth < 760 ? BUBPOS_M : BUBPOS;
+  $('#bubbles').innerHTML = KEYS.filter(k => S.view.pol[k]).map(key => {
+    const s = cur.subs[key], b = BREAKPOINTS[key], k = s.sub.k, now = curRow.components[key] / (key === 'co' ? 1000 : 1), d = Math.round(124 + s.sub.value / 500 * 96), p = pos[key], col = CATS[k].color;
+    return `<button class="bub" type="button" data-key="${key}" style="--d:${d};left:${p[0]}%;top:${p[1]}%" aria-label="${b.label}, ${fmtV(key, now)} ${b.unit}, sub-index ${s.sub.value}, ${CATS[k].name}. Show the calculation.">
+      <span class="bl"><svg class="mol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.2" fill="${col}" stroke="${INK}" stroke-width=".8"/><circle cx="6" cy="16" r="3.2" fill="${col}" stroke="${INK}" stroke-width=".8"/><circle cx="18" cy="16" r="3.2" fill="${col}" stroke="${INK}" stroke-width=".8"/></svg>${b.label}</span>
+      <span class="bc">${sw(k)}${s.sub.value}</span><span class="bv">${fmtV(key, now)}</span><span class="bu">${b.unit}</span></button>`;
+  }).join('');
+}
+
+/* ---- view options ---- */
+function renderOpts(){
+  const eye = on => `<span class="ic">${on ? ICON.eye : ICON.eyeoff}</span>`;
+  $('#voList').innerHTML = KEYS.map(k => `<button class="vo-item ind" type="button" data-k="${k}" aria-pressed="${draft.pol[k]}">${label(k)}${eye(draft.pol[k])}</button>`).join('');
+  $('#voArea').setAttribute('aria-pressed', draft.area); $('#voArea').lastChild.innerHTML = draft.area ? ICON.eye : ICON.eyeoff;
+  $('#voSt').setAttribute('aria-pressed', draft.stations); $('#voSt').lastChild.innerHTML = draft.stations ? ICON.eye : ICON.eyeoff;
+}
+const cloneView = v => ({ pol:{ ...v.pol }, area:v.area, stations:v.stations });
+function setOpts(open){ $('#vopts').classList.toggle('shut', !open); $('#eyeFab').setAttribute('aria-expanded', String(open)); }
+
+/* ---- gauge ---- */
+const arcPath = (cx, cy, r, a0, a1) => { const q = d => d * Math.PI / 180; return `M${(cx + r * Math.cos(q(a0))).toFixed(2)} ${(cy - r * Math.sin(q(a0))).toFixed(2)} A${r} ${r} 0 0 1 ${(cx + r * Math.cos(q(a1))).toFixed(2)} ${(cy - r * Math.sin(q(a1))).toFixed(2)}`; };
+function buildGauge(){
+  $('#gauge').innerHTML = CATS.map((c, i) => `<path d="${arcPath(100, 100, 80, 180 - 30 * i - 1, 180 - 30 * (i + 1) + 1)}" fill="none" stroke="${c.color}" stroke-width="13"/>`).join('')
+    + `<g class="knob" id="knob"><circle cx="20" cy="100" r="9.5" fill="#fff" stroke="${INK}" stroke-width="3"/></g><text class="gn" id="gNum" x="100" y="98" text-anchor="middle">0</text><text class="gl" x="100" y="115" text-anchor="middle">AQI</text>`;
+}
+let counted = false;
+function countUp(el, to){
+  if (reduce || counted) { el.textContent = to; counted = true; return; }
+  counted = true; const t0 = performance.now();
+  (function tick(now){ const p = Math.min(1, (now - t0) / 500); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(tick); })(t0);
+}
+function renderGauge(){
+  const { cur } = F, aqi = cur.aqi, k = catOf(aqi), lo = [0, 50, 100, 200, 300, 400][k];
+  const frac = clamp((aqi - lo) / (CATS[k].hi - lo), 0, 1);
+  $('#knob').style.transform = `rotate(${k * 30 + frac * 30}deg)`;
+  countUp($('#gNum'), aqi);
+  $('#gTitle').textContent = F.title; $('#gSub').textContent = F.subtitle; $('#gBack').hidden = !F.isSt;
+  $('#gCat').innerHTML = `${sw(k)}${CATS[k].name}`;
+  $('#gNote').textContent = `Mostly ${label(cur.prom)} · ${fmtHM(NOW_H)} IST`;
+  $('#gauge').setAttribute('aria-label', `${F.title}: Indian AQI ${aqi}, ${CATS[k].name}`);
+  $('#upd').textContent = `Updated ${fmtHM(NOW_H)} IST, ${fmtDayLong(NOW_H)}`;
+}
+
+/* ---- forecast chart ---- */
+const stripPlugin = { id:'strip', afterDraw(ch){
+  const { ctx, chartArea:a, scales:{ y } } = ch; ctx.save();
+  CATS.forEach((c, i) => { const lo = bandEdges[i], hi = bandEdges[i + 1]; if (lo >= y.max) return;
+    const t = y.getPixelForValue(Math.min(hi, y.max)), b = y.getPixelForValue(lo); ctx.fillStyle = c.color; ctx.fillRect(a.right + 8, t, 8, b - t); });
+  ctx.restore(); } };
+const bandEdges = [0, 50, 100, 200, 300, 400, 500];
+const nowPlugin = { id:'nowMark', afterDatasetsDraw(ch, args, o){
+  if (o.i == null) return;
+  const p = ch.getDatasetMeta(1).data[o.i]; if (!p) return; const { ctx, chartArea:a } = ch; ctx.save();
+  ctx.setLineDash([3, 4]); ctx.strokeStyle = 'rgba(20,24,31,.35)'; ctx.beginPath(); ctx.moveTo(p.x, a.top); ctx.lineTo(p.x, a.bottom); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, 6.3); ctx.fill(); ctx.stroke();
+  ctx.font = '600 11px "IBM Plex Mono", monospace'; const w = ctx.measureText(o.text).width + 16, x = clamp(p.x - w / 2, a.left, a.right - w), y = Math.max(a.top + 2, p.y - 36);
+  ctx.fillStyle = INK; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x, y, w, 22, 11) : ctx.rect(x, y, w, 22); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(o.text, x + 8, y + 11); ctx.restore(); } };
+let fcChart = null;
+function renderForecast(){
+  document.querySelectorAll('#fTabs button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.t === S.tab)));
+  if (fcChart) { fcChart.destroy(); fcChart = null; }
+  const cv = $('#fcCv'), old = cv.parentNode.querySelector('.cfail'); if (old) old.remove(); cv.hidden = false;
+  if (typeof Chart === 'undefined') { cv.hidden = true; cv.insertAdjacentHTML('afterend', '<p class="mono cfail">The chart library did not load. Check your connection and reload.</p>'); return; }
+  const { an, nowIdx } = F, mono = { family:'"IBM Plex Mono", monospace', size:11 };
+  const common = { responsive:true, maintainAspectRatio:false, animation: reduce ? false : { duration:250 }, layout:{ padding:{ right:24, top:8 } }, interaction:{ mode:'index', intersect:false } };
+  const ytick = mx => ({ min:0, max:mx, ticks:{ stepSize: mx <= 300 ? 50 : 100, color:MUTE, font:mono }, grid:{ color:'#EEF1F5' }, border:{ display:false }, title:{ display:true, text:'Indian AQI', color:MUTE, font:mono } });
+  const ymaxOf = vals => Math.min(500, Math.max(200, Math.ceil(Math.max(...vals.filter(v => v != null)) * 1.15 / 50) * 50));
+  const tipBase = { displayColors:false, backgroundColor:INK, titleFont:mono, bodyFont:{ ...mono, size:12 }, padding:10 };
+  if (S.tab === 'hourly') {
+    const a0 = nowIdx - 24, sl = an.slice(a0, Math.min(an.length, nowIdx + 49)), vals = sl.map(x => x.aqi), nowI = 24, ymax = ymaxOf(vals);
+    const labels = sl.map(x => fmtDayLong(x.dt) + ' ' + fmtHM(x.dt));
+    const seg = { borderColor: c => colorOf(vals[c.p1DataIndex]), borderDash: c => c.p1DataIndex > nowI ? [6, 5] : undefined };
+    fcChart = new Chart(cv, { type:'line',
+      data:{ labels, datasets:[
+        { data:vals, borderColor:'rgba(20,24,31,.16)', borderWidth:6.5, pointRadius:0, tension:.3, order:2, segment:{ borderDash: seg.borderDash } },
+        { data:vals, borderColor:ACC, borderWidth:3.2, pointRadius:0, pointHoverRadius:0, tension:.3, order:1, segment:seg } ] },
+      options:{ ...common, plugins:{ legend:{ display:false }, nowMark:{ i:nowI, text:'Now ' + vals[nowI] },
+        tooltip:{ ...tipBase, filter: it => it.datasetIndex === 1, callbacks:{ label: it => `AQI ${it.parsed.y} · ${CATS[catOf(it.parsed.y)].name}${it.dataIndex > nowI ? ' (forecast)' : ''}` } } },
+        scales:{ x:{ grid:{ display:false }, border:{ color:LINE }, ticks:{ autoSkip:false, maxRotation:0, color:MUTE, font:mono, callback:(v, i) => { const h = istParts(sl[i].dt).h; return h === 0 ? fmtDay(sl[i].dt) : (h % (cv.parentNode.clientWidth < 520 ? 12 : 6) === 0 ? pad(h) + ':00' : ''); } } }, y:ytick(ymax) } },
+      plugins:[stripPlugin, nowPlugin] });
+    const f = vals.slice(nowI + 1), hi = Math.max(...f), at = f.indexOf(hi);
+    $('#fSum').textContent = `${F.title}: AQI ${vals[nowI]} now. Highest in the next 48 hours is ${hi} (${CATS[catOf(hi)].name}) around ${fmtDay(sl[nowI + 1 + at].dt)} ${fmtHM(sl[nowI + 1 + at].dt)}. Dashed line is forecast.`;
+  } else {
+    const groups = {}; an.forEach(x => { if (x.aqi != null) (groups[dayKey(x.dt)] = groups[dayKey(x.dt)] || []).push(x); });
+    const days = Object.keys(groups).filter(g => groups[g].length >= 20).map(g => { const arr = groups[g]; return { dt: arr[0].dt, v: Math.round(mean(arr.map(x => x.aqi))), today: +g === dayKey(NOW_H), fc: arr[0].dt > NOW_H }; });
+    const vals = days.map(d => d.v), ymax = ymaxOf(vals);
+    fcChart = new Chart(cv, { type:'bar',
+      data:{ labels: days.map(d => fmtDayLong(d.dt)), datasets:[{ data:vals, backgroundColor: days.map(d => colorOf(d.v) + (d.fc ? '88' : 'FF')), borderColor:'rgba(20,24,31,.4)', borderWidth:1, borderRadius:6, maxBarThickness:46 }] },
+      options:{ ...common, plugins:{ legend:{ display:false }, tooltip:{ ...tipBase, callbacks:{ label: it => `Average AQI ${it.parsed.y} · ${CATS[catOf(it.parsed.y)].name}${days[it.dataIndex].fc ? ' (forecast)' : ''}` } } },
+        scales:{ x:{ grid:{ display:false }, border:{ color:LINE }, ticks:{ color:MUTE, font:mono, autoSkip:false, maxRotation:0, callback:(v, i) => days[i].today ? 'Today' : fmtDay(days[i].dt) } }, y:ytick(ymax) } },
+      plugins:[stripPlugin] });
+    $('#fSum').textContent = `${F.title}: daily average AQI. Solid bars are measured days, pale bars are forecast days. Monthly and yearly views are not offered: the free APIs do not provide that range.`;
+  }
+  cv.setAttribute('aria-label', 'Air quality chart. ' + $('#fSum').textContent);
+}
+
+/* ---- all pollutants ---- */
+function renderAir(){
+  const { cur, curRow } = F;
+  const rows = KEYS.map(key => {
+    const b = BREAKPOINTS[key], s = cur.subs[key], now = curRow.components[key] / (key === 'co' ? 1000 : 1), k = s.sub.k;
+    return `<button class="arow" type="button" data-key="${key}" aria-label="${b.label}, ${fmtV(key, now)} ${b.unit}, sub-index ${s.sub.value}, ${CATS[k].name}. Show the calculation.">
+      <span class="aname">${b.label}<small>${b.full}</small></span><span class="aval">${fmtV(key, now)} <small>${b.unit}</small></span>
+      <span class="abar" aria-hidden="true"><i style="width:${Math.max(1.5, s.sub.value / 5)}%;background:${CATS[k].color}"></i></span>
+      <span class="aidx"><b>${s.sub.value}</b>${sw(k)}${CATS[k].name}</span></button>`;
+  }).join('');
+  const no = `<div class="arow no"><span class="aname">NO<small>nitric oxide</small></span><span class="aval">${curRow.components.no.toFixed(1)} <small>µg/m³</small></span><span class="why">measured, not part of the Indian AQI</span></div>`;
+  $('#airRows').innerHTML = rows + no;
+}
+
+/* ---- method ---- */
+function renderHow(){
+  const { cur } = F;
+  if (!S.sel) S.sel = cur.prom;
+  $('#howTabs').innerHTML = KEYS.map(key => `<button class="tab" type="button" data-key="${key}" aria-pressed="${key === S.sel}">${label(key)} · ${cur.subs[key].sub.value}</button>`).join('');
+  const key = S.sel, b = BREAKPOINTS[key], s = cur.subs[key], u = s.sub, f = v => key === 'co' ? v.toFixed(1).replace(/\.0$/, '') : String(v), c = s.agg.v;
+  let step1 = `<p>${b.label} is averaged over its CPCB window: the <b>${b.window}</b>. For this hour the average is <b>${fmtV(key, c)} ${b.unit}</b>.`;
+  if (b.kind === 'max8') step1 += ` The highest 8-hour block ran ${fmtHM(s.agg.from)} to ${fmtHM(s.agg.to)} IST.`;
+  if (key === 'co') step1 += ` OpenWeather reports CO in µg/m³, so ${s.agg.raw.toFixed(0)} µg/m³ ÷ 1000 = ${c.toFixed(2)} mg/m³.`;
+  step1 += '</p>';
+  const tr = b.bands.map((bd, k) => `<tr class="${k === u.k ? 'hit' : ''}"><td>${sw(k)}${CATS[k].name}${k === u.k ? '<span class="you">← your value</span>' : ''}</td><td class="n">${k === 5 ? f(bd[0]) + '+' : f(bd[0]) + '–' + f(bd[1])}</td><td class="n">${CATS[k].lo}–${CATS[k].hi}</td></tr>`).join('');
+  const table = `<div style="overflow-x:auto"><table class="bp"><thead><tr><th scope="col">Category</th><th scope="col">${b.label} (${b.unit})</th><th scope="col">Sub-index</th></tr></thead><tbody>${tr}</tbody></table></div>`;
+  const gapNote = u.gap ? `<p class="assume">${fmtV(key, c)} falls between two listed bands, so it goes into the higher band.</p>` : '';
+  const sub = `<div class="formula">Ip = (I<sub>Hi</sub> − I<sub>Lo</sub>) / (BP<sub>Hi</sub> − BP<sub>Lo</sub>) × (C<sub>p</sub> − BP<sub>Lo</sub>) + I<sub>Lo</sub><br>
+    = (${u.ih} − ${u.il}) / (${f(u.bh)} − ${f(u.bl)}) × (${fmtV(key, c)} − ${f(u.bl)}) + ${u.il}<span class="res"><b>= ${u.raw.toFixed(1)} → sub-index ${u.capped ? '500+' : u.value}</b></span></div>${gapNote}`;
+  const chips = KEYS.map(k2 => `<span class="chip ${k2 === cur.prom ? 'max' : ''}">${label(k2)} ${cur.subs[k2].sub.value}</span>`).join('');
+  $('#howBody').innerHTML = `<div><div class="step"><h4>1 · Average</h4>${step1}</div><div class="step"><h4>2 · Find the band</h4>${table}</div></div>
+    <div><div class="step"><h4>3 · Interpolate inside the band</h4>${sub}</div>
+    <div class="step"><h4>4 · Pick the highest</h4><div class="chips">${chips}</div><p class="final">AQI = highest sub-index = ${cur.aqi}, from ${label(cur.prom)}.</p>
+    <p class="assume">An AQI needs at least 3 pollutants, one of them PM₂.₅ or PM₁₀. This hour has ${cur.count} of 7.</p></div>
+    <p class="assume">Assumption: the CPCB table leaves the Severe band open-ended (“${f(b.bands[5][0])}+”). Hawa uses ${f(b.bands[5][1])} ${b.unit} as its upper edge to interpolate, and caps the result at 500.</p></div>`;
+}
+
+/* ---- compare ---- */
+async function renderCompare(){
+  const A = await loadData($('#cmpA').value), B = await loadData($('#cmpB').value);
+  const col = d => { const k = catOf(d.cur.aqi); return `<div><h3>${d.c.name}</h3><div class="big">${d.cur.aqi}</div><div class="cb" style="background:${CATS[k].color}"></div><p class="cw">${CATS[k].name}</p><p class="mono" style="margin-top:4px">mostly ${label(d.cur.prom)}</p></div>`; };
+  const cell = (d, key) => { const s = d.cur.subs[key], now = d.curRow.components[key] / (key === 'co' ? 1000 : 1);
+    return `<div class="v"><b>${s.sub.value}</b> · ${fmtV(key, now)} ${BREAKPOINTS[key].unit}<span class="abar" aria-hidden="true"><i style="width:${Math.max(1.5, s.sub.value / 5)}%;background:${CATS[s.sub.k].color}"></i></span></div>`; };
+  const rows = KEYS.map(key => `<div class="cmp-r"><span class="k">${label(key)}</span>${cell(A, key)}${cell(B, key)}</div>`).join('');
+  let sent;
+  if (A.c.id === B.c.id) sent = 'Pick two different cities to compare.';
+  else { const hiD = A.cur.aqi >= B.cur.aqi ? A : B, loD = hiD === A ? B : A, r = hiD.cur.aqi / loD.cur.aqi;
+    sent = r < 1.1 ? `${A.c.name} and ${B.c.name} have about the same air right now.` : `${hiD.c.name}'s AQI is ${r.toFixed(1)} times ${loD.c.name}'s, driven by ${label(hiD.cur.prom)}.`; }
+  $('#cmpBody').innerHTML = `<div class="cmp-top">${col(A)}${col(B)}</div><p class="cmp-sent">${sent}</p>${rows}`;
+}
+
+/* ---- popovers: watchlist, alert, health ---- */
+const POPS = ['wPop', 'bellPop', 'hPop'];
+function closePops(){ POPS.forEach(id => { const el = $('#' + id); el.hidden = true; el.previousElementSibling.setAttribute('aria-expanded', 'false'); }); }
+function togglePop(id){
+  const el = $('#' + id), opening = el.hidden; closePops();
+  if (!opening) return;
+  el.hidden = false; el.previousElementSibling.setAttribute('aria-expanded', 'true');
+  if (id === 'wPop') renderWatch(); if (id === 'hPop') renderHealth(); if (id === 'bellPop') prepAlert();
+}
+const toastEl = $('#toast'); let toastT;
+function toast(msg){ toastEl.textContent = msg; toastEl.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { toastEl.hidden = true; }, 6000); }
+
+let watch = []; try { watch = JSON.parse(localStorage.getItem('hawa-watch')) || []; } catch (e) {}
+watch = watch.filter(id => CITIES[id]);
+function saveWatch(){ try { localStorage.setItem('hawa-watch', JSON.stringify(watch)); } catch (e) {} }
+function updWatchBtn(){ $('#wBtn').innerHTML = `<span class="ic">${watch.includes(S.city) ? ICON.check : ICON.plus}</span>Watchlist <span class="cnt">${watch.length}</span>`; }
+async function renderWatch(){
+  const on = watch.includes(S.city), name = CITIES[S.city].name;
+  let h = `<p class="pop-t">Watchlist</p><button class="btn-soft" type="button" id="wToggle">${on ? 'Remove ' + name : 'Add ' + name}</button>`;
+  if (watch.length) {
+    const items = await Promise.all(watch.map(async id => { const d = await loadData(id); return `<li><button type="button" data-go="${id}"><span>${d.c.name}</span><span class="chipaqi">${sw(catOf(d.cur.aqi))}${d.cur.aqi}</span></button></li>`; }));
+    h += `<ul class="wl">${items.join('')}</ul>`;
+  } else h += '<p class="pop-s">Nothing saved yet. Add a city to jump back to it quickly. Saved in this browser only.</p>';
+  $('#wPop').innerHTML = h;
+}
+const HEALTH = [
+  { imp:'Little or no impact on health.', tips:['Outdoor plans are fine.', 'Open windows to air out your rooms.'] },
+  { imp:'Very sensitive people may feel mild breathing discomfort.', tips:['Most people can carry on as usual.', 'If you are sensitive, watch for coughing or a tight chest.'] },
+  { imp:'People with asthma or other lung disease, heart disease, children and older adults may feel breathing discomfort.', tips:['Keep long runs and hard workouts indoors if you have asthma.', 'Carry your inhaler.'] },
+  { imp:'Most people may feel breathing discomfort on longer exposure. People with heart disease are affected more.', tips:['Spend less time outdoors.', 'Choose indoor exercise.', 'A well-fitted N95 mask helps outside.'] },
+  { imp:'Longer exposure can cause respiratory illness. People with lung or heart disease are affected more.', tips:['Stay indoors when you can.', 'Skip outdoor exercise.', 'Keep windows closed and use an air purifier if you have one.'] },
+  { imp:'Healthy people are affected too, and people with existing disease are seriously affected.', tips:['Stay indoors and keep activity light.', 'Wear an N95 mask if you must go out.', 'Speak to a doctor if you have breathing trouble.'] }
+];
+function renderHealth(){
+  const k = catOf(F.cur.aqi), h = HEALTH[k];
+  $('#hPop').innerHTML = `<p class="pop-t">${sw(k)}${CATS[k].name} · AQI ${F.cur.aqi}</p><p class="imp">${h.imp}</p><ul class="tips">${h.tips.map(t => `<li>${t}</li>`).join('')}</ul><p class="pop-s">Based on the CPCB AQI categories. General guidance, not live data and not medical advice.</p>`;
+}
+const AL_KEY = 'hawa-alert'; let alertCfg = null, alertWasAbove = false;
+function loadAlert(){ try { const v = JSON.parse(localStorage.getItem(AL_KEY)); if (v && CITIES[v.city] && v.limit > 0) return v; } catch (e) {} return null; }
+function saveAlert(v){ try { localStorage.setItem(AL_KEY, JSON.stringify(v)); } catch (e) {} }
+async function notify(msg){ toast(msg); try { if ('Notification' in window && Notification.permission === 'granted') new Notification('Hawa', { body: msg }); } catch (e) {} }
+async function checkAlert(){
+  if (!alertCfg) { $('#alStatus').textContent = 'No alert set. Pick a city and a limit, then save.'; return; }
+  const d = await loadData(alertCfg.city), a = d.cur.aqi, above = a >= alertCfg.limit;
+  $('#alStatus').textContent = `Watching ${d.c.name} for AQI ${alertCfg.limit} (${CATS[catOf(alertCfg.limit)].name} band) or higher. Right now it is ${a}, ${above ? 'above' : 'below'} your limit.`;
+  if (above && !alertWasAbove) notify(`${d.c.name}'s AQI is ${a}, at or above your limit of ${alertCfg.limit}.`);
+  alertWasAbove = above;
+}
+function prepAlert(){ if (!alertCfg) $('#alCity').value = S.city; checkAlert(); }
+
+/* ---- orchestration ---- */
+function renderFocus(){ renderGauge(); renderBubbles(); renderForecast(); renderAir(); renderHow(); renderMarkers(); }
+async function setCity(id){
+  S.city = id; S.station = null; S.sel = null; S.z = innerWidth < 760 ? .62 : 1; S.tx = 500 * (1 - S.z); S.ty = 280 * (1 - S.z);
+  D = await loadData(id); setFocusData(); renderMapStatic(); renderMapAqi(); applyTransform(); renderFocus(); updWatchBtn();
+  try { history.replaceState(null, '', '#' + id); } catch (e) {}
+}
+function setStation(i){ S.station = i; S.sel = null; setFocusData(); renderFocus(); }
+
+$('#srch').addEventListener('submit', e => {
+  e.preventDefault(); const q = $('#q').value.trim().toLowerCase(); if (!q) return;
+  const city = Object.values(CITIES).find(c => c.name.toLowerCase().startsWith(q));
+  if (city) { setCity(city.id); return; }
+  const si = STATIONS[S.city].findIndex(s => s[0].toLowerCase().includes(q));
+  if (si >= 0) { setStation(si); return; }
+  toast(`"${$('#q').value.trim()}" is not in the mock data. Try Pune, Delhi or Mumbai, or a station name. The live site will search any city with OpenWeather Geocoding.`);
+});
+$('#zIn').addEventListener('click', () => zoom(1.25)); $('#zOut').addEventListener('click', () => zoom(.8));
+const svg = $('#mapSvg'); let drag = null;
+svg.addEventListener('pointerdown', e => { if (e.target.closest('.mk')) return; drag = { x:e.clientX, y:e.clientY, tx:S.tx, ty:S.ty }; try { svg.setPointerCapture(e.pointerId); } catch (x) {} svg.classList.add('drag'); });
+svg.addEventListener('pointermove', e => { if (!drag) return; const r = svg.getBoundingClientRect(), sc = Math.max(r.width / 1000, r.height / 560);
+  S.tx = clamp(drag.tx + (e.clientX - drag.x) / sc, -450, 450); S.ty = clamp(drag.ty + (e.clientY - drag.y) / sc, -300, 300); applyTransform(); });
+['pointerup', 'pointercancel'].forEach(t => svg.addEventListener(t, () => { drag = null; svg.classList.remove('drag'); }));
+function pickStation(g){ const i = +g.dataset.i; if (S.station === i) { S.station = null; setFocusData(); renderFocus(); } else setStation(i); const m = $('#mapMk [data-i="' + i + '"]'); if (m) m.focus(); }
+$('#mapMk').addEventListener('click', e => { const g = e.target.closest('.mk'); if (g) pickStation(g); });
+$('#mapMk').addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const g = e.target.closest('.mk'); if (!g) return; e.preventDefault(); pickStation(g); });
+$('#gBack').addEventListener('click', () => { S.station = null; setFocusData(); renderFocus(); });
+function openHow(key){ S.sel = key; renderHow(); $('#how').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' }); }
+$('#bubbles').addEventListener('click', e => { const b = e.target.closest('.bub'); if (b) openHow(b.dataset.key); });
+$('#airRows').addEventListener('click', e => { const r = e.target.closest('.arow[data-key]'); if (r) openHow(r.dataset.key); });
+$('#howTabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) { S.sel = b.dataset.key; renderHow(); } });
+$('#fTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { S.tab = b.dataset.t; renderForecast(); } });
+$('#cmpA').addEventListener('change', renderCompare); $('#cmpB').addEventListener('change', renderCompare);
+
+$('#eyeFab').addEventListener('click', () => { const open = $('#vopts').classList.contains('shut'); if (open) { draft = cloneView(S.view); renderOpts(); } setOpts(open); });
+$('#voList').addEventListener('click', e => { const b = e.target.closest('.vo-item'); if (!b) return; draft.pol[b.dataset.k] = !draft.pol[b.dataset.k]; renderOpts(); });
+$('#voArea').addEventListener('click', () => { draft.area = !draft.area; renderOpts(); });
+$('#voSt').addEventListener('click', () => { draft.stations = !draft.stations; renderOpts(); });
+$('#voApply').addEventListener('click', () => { S.view = cloneView(draft); renderBubbles(); renderMapAqi(); renderMarkers(); if (innerWidth < 760) setOpts(false); });
+$('#voCancel').addEventListener('click', () => { draft = cloneView(S.view); renderOpts(); if (innerWidth < 760) setOpts(false); });
+
+$('#wBtn').addEventListener('click', () => togglePop('wPop'));
+$('#bellBtn').addEventListener('click', () => togglePop('bellPop'));
+$('#hBtn').addEventListener('click', () => togglePop('hPop'));
+$('#wPop').addEventListener('click', async e => {
+  if (e.target.closest('#wToggle')) { const i = watch.indexOf(S.city); if (i >= 0) watch.splice(i, 1); else watch.push(S.city); saveWatch(); updWatchBtn(); renderWatch(); return; }
+  const g = e.target.closest('[data-go]'); if (g) { closePops(); await setCity(g.dataset.go); }
+});
+document.addEventListener('click', e => { if (!e.target.closest('.pw')) closePops(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePops(); });
+$('#shBtn').addEventListener('click', async () => { const url = location.href; try { await navigator.clipboard.writeText(url); toast('Link copied.'); } catch (e) { toast('Copy this link: ' + url); } });
+$('#closeBtn').addEventListener('click', () => { $('#bottom').hidden = true; $('#showDet').hidden = false; $('#stage').style.height = '680px'; closePops(); });
+$('#showDet').addEventListener('click', () => { $('#bottom').hidden = false; $('#showDet').hidden = true; $('#stage').style.height = ''; });
+$('#alSave').addEventListener('click', () => {
+  const limit = clamp(parseInt($('#alLimit').value, 10) || 150, 1, 500); $('#alLimit').value = limit;
+  alertCfg = { city: $('#alCity').value, limit }; saveAlert(alertCfg); alertWasAbove = false; checkAlert();
+});
+$('#alPerm').addEventListener('click', async () => {
+  try { if (!('Notification' in window)) throw new Error('none'); const r = await Notification.requestPermission(); $('#alPerm').textContent = r === 'granted' ? 'Browser notifications allowed' : 'Not allowed. Alerts still show on this page.'; }
+  catch (e) { $('#alPerm').textContent = 'Not available here. Alerts still show on this page.'; }
+});
+$('#alTest').addEventListener('click', () => notify('Test alert. When AQI reaches your limit, a message like this appears.'));
+addEventListener('resize', () => { clearTimeout(window.__rz); window.__rz = setTimeout(() => { if (F) renderBubbles(); }, 150); });
+const navLinks = document.querySelectorAll('.top nav a');
+navLinks.forEach(a => a.addEventListener('click', () => { navLinks.forEach(x => x.classList.toggle('on', x === a)); }));
+
+(async function init(){
+  const opts = Object.values(CITIES).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  ['#cmpA', '#cmpB', '#alCity'].forEach(s => $(s).innerHTML = opts);
+  $('#cityList').innerHTML = Object.values(CITIES).map(c => `<option value="${c.name}">`).join('');
+  $('#cmpA').value = 'pune'; $('#cmpB').value = 'delhi';
+  alertCfg = loadAlert(); if (alertCfg) { $('#alCity').value = alertCfg.city; $('#alLimit').value = alertCfg.limit; }
+  draft = cloneView(S.view); renderOpts(); setOpts(innerWidth >= 760);
+  buildGauge();
+  const h = (location.hash || '').slice(1);
+  await setCity(CITIES[h] ? h : 'pune');
+  await renderCompare(); await checkAlert();
+  setInterval(checkAlert, 60000);
+})();
+</script>
+</body>
+</html>
