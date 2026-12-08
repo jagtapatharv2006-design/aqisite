@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { DEFAULT_PLACE, placeFromHash, placeToHash, type Place } from "@/lib/place";
 import type { PollutantKey } from "@/lib/aqi";
 import { useAir } from "@/hooks/useAir";
+import { useWaqiReference } from "@/hooks/useWaqiReference";
 import TopBar from "./TopBar";
 import GaugeCard from "./GaugeCard";
 import PollutantsTable from "./PollutantsTable";
@@ -87,6 +88,7 @@ export default function Dashboard() {
   const activeLat = focus?.lat ?? place.lat;
   const activeLon = focus?.lon ?? place.lon;
   const { data, error, loading } = useAir(activeLat, activeLon);
+  const waqiReference = useWaqiReference(activeLat, activeLon);
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -115,7 +117,13 @@ export default function Dashboard() {
             <div
               className={`grid md:grid-cols-[300px_minmax(0,1fr)] border-t border-line ${detailsVisible ? "" : "hidden"}`}
             >
-              <GaugeCard place={place} air={data} focus={focus} onBack={() => setFocus(null)} />
+              <GaugeCard
+                place={place}
+                air={data}
+                focus={focus}
+                onBack={() => setFocus(null)}
+                waqiReference={waqiReference}
+              />
               <ForecastCard air={data} tab={tab} onTabChange={setTab} />
               <ActionsRow
                 place={place}
@@ -129,7 +137,12 @@ export default function Dashboard() {
         {data && (
           <>
             <PollutantsTable air={data} onSelect={setSelectedPollutant} />
-            <MethodSection air={data} selected={selectedPollutant} onSelect={setSelectedPollutant} />
+            <MethodSection
+              air={data}
+              selected={selectedPollutant}
+              onSelect={setSelectedPollutant}
+              waqiReference={waqiReference}
+            />
           </>
         )}
         <CompareSection />

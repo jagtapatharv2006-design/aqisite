@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { BREAKPOINTS, CATEGORIES, categoryOf } from "@/lib/aqi";
-import type { AirApiResponse } from "@/lib/types";
+import type { AirApiResponse, WaqiReference } from "@/lib/types";
 import type { Place } from "@/lib/place";
 import { formatHM } from "@/lib/format";
 import { useReducedMotion } from "@/hooks/useReducedMotion";
@@ -22,11 +22,13 @@ export default function GaugeCard({
   air,
   focus,
   onBack,
+  waqiReference,
 }: {
   place: Place;
   air: AirApiResponse;
   focus?: { name: string } | null;
   onBack?: () => void;
+  waqiReference?: WaqiReference | null;
 }) {
   const { aqi, valid, dominant } = air.current.aqi;
   const reduceMotion = useReducedMotion();
@@ -140,6 +142,24 @@ export default function GaugeCard({
             {dominant ? `Mostly ${BREAKPOINTS[dominant].label}` : ""} ·{" "}
             {formatHM(air.current.dt)} IST
           </p>
+          {waqiReference && (
+            <p className="font-mono text-[0.6875rem] text-muted leading-[1.5] mt-2.5 pt-2.5 border-t border-line max-w-[24ch]">
+              Official reference ·{" "}
+              {waqiReference.stationUrl ? (
+                <a
+                  href={waqiReference.stationUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline"
+                >
+                  {waqiReference.stationName}
+                </a>
+              ) : (
+                waqiReference.stationName
+              )}
+              : AQI {waqiReference.aqi} (WAQI&apos;s scale, not CPCB)
+            </p>
+          )}
         </>
       ) : (
         <p className="font-mono text-xs text-muted mt-2.5 max-w-[22ch]">

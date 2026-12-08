@@ -5,13 +5,14 @@ Hawa is an Indian air-quality dashboard built as a first-year B.Tech IT chemistr
 ## Stack
 
 - Next.js (App Router) + TypeScript + Tailwind CSS, Recharts for charts, react-leaflet + Leaflet with OpenStreetMap tiles for the map, Vitest for tests. Deploy target: Vercel.
-- The ONLY data source is OpenWeather: Air Pollution API (current, forecast, history) and Geocoding API (direct and reverse). No data.gov.in, no CPCB feed, no other APIs.
+- The core data source is OpenWeather: Air Pollution API (current, forecast, history) and Geocoding API (direct and reverse). This app's own AQI computation, map bubbles, grid, and forecast are built from OpenWeather only — never from WAQI (see below).
+- One narrow exception: the World Air Quality Index Project (WAQI, `api.waqi.info`) is used solely to show a single "official reference" reading next to the gauge, for comparison. It must never feed the app's own AQI computation (its `iaqi` values are pre-computed index scores, not raw µg/m³ concentrations, so they can't be interpolated through the CPCB table anyway), never populate map/grid points, and never replace OpenWeather anywhere else. No other APIs beyond these two.
 
 ## Secrets
 
-- The key lives in `.env.local` as `OPENWEATHER_API_KEY`. Never print it, never commit it, never expose it to the browser.
-- All OpenWeather calls go through Next.js route handlers under `app/api/`.
-- `.env*` is gitignored (with `.env.example` explicitly un-ignored). `.env.example` holds the variable name with no value.
+- The OpenWeather key lives in `.env.local` as `OPENWEATHER_API_KEY`; the WAQI token lives there as `WAQI_API_TOKEN`. Never print either, never commit either, never expose either to the browser.
+- All OpenWeather and WAQI calls go through Next.js route handlers under `app/api/`.
+- `.env*` is gitignored (with `.env.example` explicitly un-ignored). `.env.example` holds the variable names with no values.
 
 ## AQI rules (Indian CPCB method)
 
@@ -35,9 +36,9 @@ Copy from `design/prototype.html`, do not invent a new look.
 ## Honesty rules
 
 - No Monthly or Yearly forecast (the free API does not provide it).
-- No named government monitoring stations. Map points are sample points labelled by area name.
+- No named government monitoring stations on the map — map points stay unnamed sample points labelled by area name, derived from OpenWeather. The one exception is the WAQI official-reference reading next to the gauge: it names a real CPCB station on purpose, because it's explicitly labelled as an external reading this app did not compute, not one of the app's own sample points.
 - Health tips are static CPCB-style text, not live data.
-- Footer must say: data from OpenWeather, AQI computed with the CPCB method, map © OpenStreetMap contributors.
+- Footer must say: data from OpenWeather, AQI computed with the CPCB method, official reference readings via the World Air Quality Index Project sourced from CPCB, map © OpenStreetMap contributors.
 
 ## Working style
 

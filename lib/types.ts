@@ -80,3 +80,17 @@ export interface GeocodeApiResult {
 export interface ApiErrorResponse {
   error: string;
 }
+
+// A single external reference reading from the World Air Quality Index Project (WAQI),
+// shown only for comparison — never used to compute this app's own AQI. See CLAUDE.md.
+export interface WaqiReference {
+  aqi: number; // WAQI's own index value, NOT on the CPCB 0-500 scale — never recolor/recategorize this with CATEGORIES.
+  dominantPollutant: string | null;
+  stationName: string;
+  stationUrl: string | null;
+  dt: number | null; // unix seconds
+}
+
+export interface WaqiReferenceApiResponse {
+  reference: WaqiReference | null;
+}

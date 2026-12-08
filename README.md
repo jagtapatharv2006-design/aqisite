@@ -2,7 +2,7 @@
 
 Hawa is an Indian air-quality dashboard built as a first-year B.Tech IT chemistry project. It shows the Indian AQI (CPCB method) for any place, with a map, hourly/daily forecasts, a watchlist, and AQI alerts.
 
-Live data comes from [OpenWeather](https://openweathermap.org/) — the Air Pollution API (current, forecast, history) and the Geocoding API (search). No other data source is used.
+Live data comes from [OpenWeather](https://openweathermap.org/) — the Air Pollution API (current, forecast, history) and the Geocoding API (search). This app's own AQI computation, map, grid and forecast are built from OpenWeather only. The one exception: the gauge also shows a single "official reference" reading from the nearest real CPCB station, sourced via the [World Air Quality Index Project](https://waqi.info/) (WAQI) purely for comparison — it's WAQI's own figure, not computed by Hawa, and never feeds anything else in the app.
 
 ## How the AQI is calculated
 
@@ -45,6 +45,16 @@ Open [http://localhost:3000](http://localhost:3000).
 
 The key is read only in server-side route handlers (`app/api/*`) and is never sent to the browser.
 
+### Getting a WAQI token (optional)
+
+Only needed for the "official reference" reading on the gauge — the app works without it, it just won't show that badge.
+
+1. Request a free token at [aqicn.org/data-platform/token](https://aqicn.org/data-platform/token/).
+2. Add it to `.env.local`:
+   ```
+   WAQI_API_TOKEN=your-token-here
+   ```
+
 ### Useful scripts
 
 ```bash
@@ -57,7 +67,7 @@ npm run check:api  # smoke-test the OpenWeather key
 ## Deploying to Vercel
 
 1. Push this repo to GitHub (or import it directly) and create a new Vercel project from it.
-2. In **Project Settings → Environment Variables**, add `OPENWEATHER_API_KEY` with your key.
+2. In **Project Settings → Environment Variables**, add `OPENWEATHER_API_KEY` with your key, and optionally `WAQI_API_TOKEN` for the reference-reading badge.
 3. Deploy. Vercel builds and runs the Next.js app directly; no other configuration is needed.
 
 ## Deploying to Cloudflare Workers
@@ -65,7 +75,7 @@ npm run check:api  # smoke-test the OpenWeather key
 Hawa also builds for Cloudflare Workers via the [OpenNext adapter](https://opennext.js.org/cloudflare) (`wrangler.jsonc`, `open-next.config.ts`).
 
 1. In the Cloudflare dashboard, set the project's **Build command** to `npx opennextjs-cloudflare build` and **Deploy command** to `npx opennextjs-cloudflare deploy`.
-2. Add `OPENWEATHER_API_KEY` as a **secret** (Settings → Variables and Secrets → Encrypt), never as a plain variable — plain `vars` in `wrangler.jsonc` are committed in cleartext, secrets aren't. Locally this is `npx wrangler secret put OPENWEATHER_API_KEY`.
+2. Add `OPENWEATHER_API_KEY` (and optionally `WAQI_API_TOKEN`) as a **secret** (Settings → Variables and Secrets → Encrypt), never as a plain variable — plain `vars` in `wrangler.jsonc` are committed in cleartext, secrets aren't. Locally this is `npx wrangler secret put OPENWEATHER_API_KEY` (and the same for `WAQI_API_TOKEN`), which requires `npx wrangler login` first.
 3. `wrangler.jsonc`'s `name` must match the Worker's actual name in the dashboard (currently set to `aqisite`) or deploy will create a second, separate Worker instead of updating the existing one.
 4. `npm run cf:build` / `npm run cf:preview` / `npm run cf:deploy` reproduce the same build locally.
 

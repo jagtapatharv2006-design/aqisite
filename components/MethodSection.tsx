@@ -1,16 +1,18 @@
 "use client";
 import { BREAKPOINTS, CATEGORIES, POLLUTANT_KEYS, type PollutantKey } from "@/lib/aqi";
-import type { AirApiResponse } from "@/lib/types";
+import type { AirApiResponse, WaqiReference } from "@/lib/types";
 import { formatHM, formatValue } from "@/lib/format";
 
 export default function MethodSection({
   air,
   selected,
   onSelect,
+  waqiReference,
 }: {
   air: AirApiResponse;
   selected: PollutantKey | null;
   onSelect: (key: PollutantKey) => void;
+  waqiReference?: WaqiReference | null;
 }) {
   const { subs, count, dominant, aqi } = air.current.aqi;
   const availableKeys = POLLUTANT_KEYS.filter((k) => subs[k]);
@@ -27,6 +29,14 @@ export default function MethodSection({
           The CPCB method gives each pollutant a sub-index by interpolating inside its band.
           The overall AQI is the largest sub-index.
         </p>
+        {waqiReference && (
+          <p className="text-muted mt-1.5 text-[0.8125rem]">
+            The gauge above also shows a reading from the nearest official CPCB station (
+            {waqiReference.stationName}), sourced via the World Air Quality Index Project
+            (WAQI) for comparison. That number is WAQI&apos;s own figure — Hawa does not compute
+            it, and it is not on the 0–500 CPCB scale described below.
+          </p>
+        )}
       </div>
       <div className="bg-card border border-line rounded-[20px] shadow-[0_8px_30px_rgba(20,24,31,0.05)] p-6">
         {!key || !entry ? (
