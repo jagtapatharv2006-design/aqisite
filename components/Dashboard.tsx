@@ -10,6 +10,7 @@ import GaugeCard from "./GaugeCard";
 import PollutantsTable from "./PollutantsTable";
 import MethodSection from "./MethodSection";
 import CompareSection from "./CompareSection";
+import ReduceSection from "./ReduceSection";
 import Footer from "./Footer";
 import MapStage from "./Map/MapStage";
 import ActionsRow from "./ActionsRow";
@@ -146,6 +147,7 @@ export default function Dashboard() {
           </>
         )}
         <CompareSection />
+        <ReduceSection />
       </main>
       <Footer />
     </div>

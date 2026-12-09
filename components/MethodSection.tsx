@@ -31,10 +31,11 @@ export default function MethodSection({
         </p>
         {waqiReference && (
           <p className="text-muted mt-1.5 text-[0.8125rem]">
-            The gauge above also shows a reading from the nearest official CPCB station (
-            {waqiReference.stationName}), sourced via the World Air Quality Index Project
-            (WAQI) for comparison. That number is WAQI&apos;s own figure — Hawa does not compute
-            it, and it is not on the 0–500 CPCB scale described below.
+            Right now the big number on the gauge above is a live reading from the nearest
+            official CPCB station ({waqiReference.stationName}), sourced via the World Air
+            Quality Index Project (WAQI) — that number is WAQI&apos;s own figure, not computed
+            by Hawa, and not on the 0–500 CPCB scale described below. The method below is
+            what produces Hawa&apos;s own estimate, shown as the smaller number next to it.
           </p>
         )}
       </div>

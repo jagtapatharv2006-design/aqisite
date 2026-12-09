@@ -282,6 +282,18 @@ export function categoryOf(aqi: number): number {
   return idx === -1 ? CATEGORIES.length - 1 : idx;
 }
 
+const BAND_LO = [0, 50, 100, 200, 300, 400];
+
+/** Where a 0-500-ish AQI-shaped value sits on the CPCB-coloured gauge ring. UI-only — not
+ * part of the ported CPCB science above. Used for Hawa's own AQI, and, as a generic
+ * severity ramp rather than a CPCB category claim, for WAQI's live reading too. */
+export function gaugePosition(value: number): { k: number; knobDeg: number } {
+  const k = categoryOf(value);
+  const lo = BAND_LO[k];
+  const frac = Math.max(0, Math.min(1, (value - lo) / (CATEGORIES[k].hi - lo)));
+  return { k, knobDeg: k * 30 + frac * 30 };
+}
+
 export interface AnalysedPoint extends ComputeAQIResult {
   dt: number;
 }

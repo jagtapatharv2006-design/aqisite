@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { BREAKPOINTS, CATEGORIES, categoryOf } from "@/lib/aqi";
+import { BREAKPOINTS, CATEGORIES, gaugePosition } from "@/lib/aqi";
 import type { AirApiResponse, WaqiReference } from "@/lib/types";
 import type { Place } from "@/lib/place";
 import { formatHM } from "@/lib/format";
@@ -14,8 +14,6 @@ function arcPath(cx: number, cy: number, r: number, a0: number, a1: number) {
   const y1 = cy - r * Math.sin(q(a1));
   return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
 }
-
-const BAND_LO = [0, 50, 100, 200, 300, 400];
 
 export default function GaugeCard({
   place,
@@ -60,11 +58,30 @@ export default function GaugeCard({
     return () => cancelAnimationFrame(raf);
   }, [aqi, reduceMotion]);
 
-  const k = aqi != null ? categoryOf(aqi) : 0;
-  const lo = BAND_LO[k];
-  const frac =
-    aqi != null ? Math.max(0, Math.min(1, (aqi - lo) / (CATEGORIES[k].hi - lo))) : 0;
-  const knobDeg = k * 30 + frac * 30;
+  const cpcbPos = aqi != null ? gaugePosition(aqi) : null;
+  const livePos = waqiReference ? gaugePosition(waqiReference.aqi) : null;
+  const activePos = livePos ?? cpcbPos;
+  const headline = waqiReference ? waqiReference.aqi : aqi != null ? display : null;
+
+  const cpcbEstimate =
+    valid && aqi != null && cpcbPos ? (
+      <p className="font-mono text-[0.6875rem] text-muted leading-[1.5] mt-2.5 pt-2.5 border-t border-line max-w-[24ch]">
+        Hawa&apos;s CPCB estimate ·{" "}
+        <span className="inline-flex items-center gap-1 font-semibold">
+          <i
+            className="inline-block w-2 h-2 rounded-full border border-black/40"
+            style={{ background: CATEGORIES[cpcbPos.k].color }}
+            aria-hidden="true"
+          />
+          {aqi} {CATEGORIES[cpcbPos.k].name}
+        </span>
+      </p>
+    ) : (
+      <p className="font-mono text-[0.6875rem] text-muted leading-[1.5] mt-2.5 pt-2.5 border-t border-line max-w-[24ch]">
+        Not enough data yet for Hawa&apos;s own CPCB estimate ({air.current.aqi.count} of 7
+        pollutants).
+      </p>
+    );
 
   return (
     <div className="p-6 pb-5 border-b md:border-b-0 md:border-r border-line flex flex-col items-center text-center bg-tint">
@@ -85,9 +102,13 @@ export default function GaugeCard({
         viewBox="0 0 200 120"
         className="w-[220px] my-3.5 overflow-visible"
         role="img"
-        aria-label={`${focus ? focus.name : place.name}: Indian AQI ${aqi ?? "unavailable"}${
-          aqi != null ? `, ${CATEGORIES[k].name}` : ""
-        }`}
+        aria-label={
+          waqiReference
+            ? `Live reading near ${focus ? focus.name : place.name}: AQI ${waqiReference.aqi} from ${waqiReference.stationName}`
+            : `${focus ? focus.name : place.name}: Indian AQI ${aqi ?? "unavailable"}${
+                aqi != null && cpcbPos ? `, ${CATEGORIES[cpcbPos.k].name}` : ""
+              }`
+        }
       >
         {CATEGORIES.map((c, i) => (
           <path
@@ -98,15 +119,17 @@ export default function GaugeCard({
             strokeWidth={13}
           />
         ))}
-        <g
-          style={{
-            transform: `rotate(${knobDeg}deg)`,
-            transformOrigin: "100px 100px",
-            transition: reduceMotion ? undefined : "transform .6s cubic-bezier(.2,.8,.2,1)",
-          }}
-        >
-          <circle cx={20} cy={100} r={9.5} fill="#fff" stroke="#14181F" strokeWidth={3} />
-        </g>
+        {activePos && (
+          <g
+            style={{
+              transform: `rotate(${activePos.knobDeg}deg)`,
+              transformOrigin: "100px 100px",
+              transition: reduceMotion ? undefined : "transform .6s cubic-bezier(.2,.8,.2,1)",
+            }}
+          >
+            <circle cx={20} cy={100} r={9.5} fill="#fff" stroke="#14181F" strokeWidth={3} />
+          </g>
+        )}
         <text
           x={100}
           y={98}
@@ -115,7 +138,7 @@ export default function GaugeCard({
           fontWeight={800}
           style={{ fontSize: 46, letterSpacing: "-0.03em", fontVariantNumeric: "tabular-nums" }}
         >
-          {aqi != null ? display : "–"}
+          {headline ?? "–"}
         </text>
         <text
           x={100}
@@ -128,38 +151,47 @@ export default function GaugeCard({
           AQI
         </text>
       </svg>
-      {valid && aqi != null ? (
+      {waqiReference ? (
         <>
           <p className="inline-flex items-center gap-1.5 bg-white border border-line rounded-full px-3.5 py-[5px] font-bold text-[0.8125rem]">
             <i
               className="inline-block w-3 h-3 rounded-full border border-black/40"
-              style={{ background: CATEGORIES[k].color }}
+              style={{ background: CATEGORIES[livePos!.k].color }}
               aria-hidden="true"
             />
-            {CATEGORIES[k].name}
+            Live reading
+          </p>
+          <p className="font-mono text-xs text-muted mt-2.5 max-w-[26ch]">
+            {waqiReference.stationUrl ? (
+              <a
+                href={waqiReference.stationUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline"
+              >
+                {waqiReference.stationName}
+              </a>
+            ) : (
+              waqiReference.stationName
+            )}
+            {waqiReference.dt != null && <> · {formatHM(waqiReference.dt)} IST</>}
+          </p>
+          {cpcbEstimate}
+        </>
+      ) : valid && aqi != null && cpcbPos ? (
+        <>
+          <p className="inline-flex items-center gap-1.5 bg-white border border-line rounded-full px-3.5 py-[5px] font-bold text-[0.8125rem]">
+            <i
+              className="inline-block w-3 h-3 rounded-full border border-black/40"
+              style={{ background: CATEGORIES[cpcbPos.k].color }}
+              aria-hidden="true"
+            />
+            {CATEGORIES[cpcbPos.k].name}
           </p>
           <p className="font-mono text-xs text-muted mt-2.5">
             {dominant ? `Mostly ${BREAKPOINTS[dominant].label}` : ""} ·{" "}
             {formatHM(air.current.dt)} IST
           </p>
-          {waqiReference && (
-            <p className="font-mono text-[0.6875rem] text-muted leading-[1.5] mt-2.5 pt-2.5 border-t border-line max-w-[24ch]">
-              Official reference ·{" "}
-              {waqiReference.stationUrl ? (
-                <a
-                  href={waqiReference.stationUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline"
-                >
-                  {waqiReference.stationName}
-                </a>
-              ) : (
-                waqiReference.stationName
-              )}
-              : AQI {waqiReference.aqi} (WAQI&apos;s scale, not CPCB)
-            </p>
-          )}
         </>
       ) : (
         <p className="font-mono text-xs text-muted mt-2.5 max-w-[22ch]">

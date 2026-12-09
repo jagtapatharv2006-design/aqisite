@@ -1,4 +1,18 @@
-// Static CPCB-style guidance per AQI category — general guidance, not live data or medical advice.
+// Static CPCB-style guidance — general guidance, not live data or medical advice.
+
+// Individual measures that reduce pollution at the source, not just personal exposure to it.
+// Same AQI category for every reader, so unlike HEALTH_TIPS below this isn't indexed by category.
+export const REDUCTION_TIPS: string[] = [
+  "Use public transport, carpool, or cycle/walk for short trips instead of driving alone.",
+  "Keep your vehicle serviced, and switch off the engine instead of idling at long signals.",
+  "Don't burn garbage, leaves, or crop waste — compost it or use municipal collection.",
+  "Use LPG or electric stoves instead of wood or coal for cooking and heating where you can.",
+  "Skip firecrackers; choose quieter, smoke-free celebrations.",
+  "Switch off lights and appliances when not in use — less demand on coal-based power plants.",
+  "Plant trees and maintain green cover around your home.",
+  "Follow local dust-control and odd-even rules during high-pollution spells.",
+];
+
 // Ported from design/prototype.html's HEALTH array, indexed the same as lib/aqi.ts CATEGORIES.
 export const HEALTH_TIPS: { impact: string; tips: string[] }[] = [
   {

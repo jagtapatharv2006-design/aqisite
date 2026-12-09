@@ -2,7 +2,7 @@
 
 Hawa is an Indian air-quality dashboard built as a first-year B.Tech IT chemistry project. It shows the Indian AQI (CPCB method) for any place, with a map, hourly/daily forecasts, a watchlist, and AQI alerts.
 
-Live data comes from [OpenWeather](https://openweathermap.org/) — the Air Pollution API (current, forecast, history) and the Geocoding API (search). This app's own AQI computation, map, grid and forecast are built from OpenWeather only. The one exception: the gauge also shows a single "official reference" reading from the nearest real CPCB station, sourced via the [World Air Quality Index Project](https://waqi.info/) (WAQI) purely for comparison — it's WAQI's own figure, not computed by Hawa, and never feeds anything else in the app.
+Live data comes from [OpenWeather](https://openweathermap.org/) — the Air Pollution API (current, forecast, history) and the Geocoding API (search). This app's own AQI computation, map, grid and forecast are built from OpenWeather only. The one exception: when a nearby real CPCB station has a live reading, the gauge shows that reading as the headline number instead, sourced via the [World Air Quality Index Project](https://waqi.info/) (WAQI) — it's WAQI's own figure, not computed by Hawa, and never feeds anything else in the app. Hawa's own CPCB estimate is always computed and shown too, as the smaller number next to it (or as the headline itself, when no live reading is available).
 
 ## How the AQI is calculated
 

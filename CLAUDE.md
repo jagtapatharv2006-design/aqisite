@@ -6,7 +6,7 @@ Hawa is an Indian air-quality dashboard built as a first-year B.Tech IT chemistr
 
 - Next.js (App Router) + TypeScript + Tailwind CSS, Recharts for charts, react-leaflet + Leaflet with OpenStreetMap tiles for the map, Vitest for tests. Deploy target: Vercel.
 - The core data source is OpenWeather: Air Pollution API (current, forecast, history) and Geocoding API (direct and reverse). This app's own AQI computation, map bubbles, grid, and forecast are built from OpenWeather only — never from WAQI (see below).
-- One narrow exception: the World Air Quality Index Project (WAQI, `api.waqi.info`) is used solely to show a single "official reference" reading next to the gauge, for comparison. It must never feed the app's own AQI computation (its `iaqi` values are pre-computed index scores, not raw µg/m³ concentrations, so they can't be interpolated through the CPCB table anyway), never populate map/grid points, and never replace OpenWeather anywhere else. No other APIs beyond these two.
+- One narrow exception: the World Air Quality Index Project (WAQI, `api.waqi.info`) supplies a single live reading from the nearest real CPCB station. When that reading is available, the gauge's headline number shows it directly (labelled "Live reading", station named and linked), with Hawa's own CPCB estimate always shown too as a smaller secondary number — never hidden, never removed. When no live reading is available, the gauge falls back to Hawa's own CPCB number as the headline, same as before. WAQI must never feed the CPCB computation itself (its `iaqi` values are pre-computed index scores, not raw µg/m³ concentrations, so they can't be interpolated through the CPCB table anyway), and must never populate map/grid points. No other APIs beyond these two.
 
 ## Secrets
 
@@ -30,15 +30,15 @@ Never use OpenWeather's own 1–5 `aqi` number anywhere in the UI.
 Copy from `design/prototype.html`, do not invent a new look.
 
 - Light single theme. Tokens: bg `#EDF0F3`, card `#FFFFFF`, ink `#14181F`, muted `#6A7280`, line `#E4E8EE`, accent `#4F46E5`. Fonts: Plus Jakarta Sans for UI, IBM Plex Mono for numbers and labels.
-- Layout: top bar, then a map dashboard card (map on top with floating pollutant bubbles, a View options panel, a search pill, zoom buttons; below it the AQI gauge on the left and the forecast chart on the right with Hourly and Daily tabs; below that the actions row: Watchlist, bell alert, share, Health tips, close). Then sections: All pollutants, How this number was calculated, Compare two cities, footer.
+- Layout: top bar, then a map dashboard card (map on top with floating pollutant bubbles, a View options panel, a search pill, zoom buttons; below it the AQI gauge on the left and the forecast chart on the right with Hourly and Daily tabs; below that the actions row: Watchlist, bell alert, share, Health tips, close). Then sections: All pollutants, How this number was calculated, Compare two cities, What you can do, footer.
 - It must work at 360px wide with no horizontal scroll. Respect `prefers-reduced-motion`. Every control needs a visible focus state and a label.
 
 ## Honesty rules
 
 - No Monthly or Yearly forecast (the free API does not provide it).
-- No named government monitoring stations on the map — map points stay unnamed sample points labelled by area name, derived from OpenWeather. The one exception is the WAQI official-reference reading next to the gauge: it names a real CPCB station on purpose, because it's explicitly labelled as an external reading this app did not compute, not one of the app's own sample points.
+- No named government monitoring stations on the map — map points stay unnamed sample points labelled by area name, derived from OpenWeather. The one exception is WAQI's live reading on the gauge: it names a real CPCB station on purpose, because it's explicitly labelled "Live reading", an external figure Hawa did not compute, distinct from the app's own sample points.
 - Health tips are static CPCB-style text, not live data.
-- Footer must say: data from OpenWeather, AQI computed with the CPCB method, official reference readings via the World Air Quality Index Project sourced from CPCB, map © OpenStreetMap contributors.
+- Footer must say: data from OpenWeather, AQI computed with the CPCB method, that the gauge shows a live official-station reading via the World Air Quality Index Project when one's available (alongside Hawa's own CPCB estimate), map © OpenStreetMap contributors.
 
 ## Working style
 
